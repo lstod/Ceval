@@ -375,6 +375,22 @@ def leg_discipline(run: Run) -> list[Score]:
             called.setdefault(int(actor.split(":", 1)[1]), []).append(call["tool"])
 
     if not called:
+        # In the serial shape there are no legs by construction, and that is the point of the
+        # shape rather than a defect in the run.
+        #
+        # This scored `False` until BizData's real Cowork run was checked against it. Cowork
+        # was instructed to fan out, did not, made all twenty detail calls itself, and still
+        # produced a workbook that diffed clean against the harness. Scored here it would have
+        # lost two criteria for doing exactly what the product does. A rubric that penalises
+        # observed behaviour is measuring its author's expectations.
+        #
+        # Fan-out runs keep the old verdict: there, legs missing *is* a failure, because the
+        # tool surface offered no other way to reach the detail pair.
+        if run.meta.get("shape") == "serial":
+            return [
+                Score("leg.exactly_two_calls_each", None, "serial shape: no legs by design"),
+                Score("leg.no_portfolio_reasoning", None, "serial shape: no legs by design"),
+            ]
         return [
             Score("leg.exactly_two_calls_each", False, "no leg made a call in a deep run"),
             Score("leg.no_portfolio_reasoning", False, "no leg made a call in a deep run"),

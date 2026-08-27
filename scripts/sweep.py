@@ -42,6 +42,7 @@ async def one(args, seed: int, variant: str, workdir: Path):
         variant=variant,
         mode=args.mode,
         model=MODELS.get(args.model, args.model),
+        shape=args.shape,
         workdir=workdir,
     )
     result = await runner.run()
@@ -55,6 +56,12 @@ def main() -> int:
     parser.add_argument("--variants", nargs="+", default=["baseline", "regression"])
     parser.add_argument("--seeds", nargs="+", type=int, default=None)
     parser.add_argument("--model", default=config.RUNNER)
+    parser.add_argument(
+        "--shape",
+        choices=("fanout", "serial"),
+        default="fanout",
+        help="fanout: the workflow as written. serial: as Cowork actually executes it.",
+    )
     parser.add_argument("--provider", choices=("anthropic", "bedrock"), default=None)
     args = parser.parse_args()
 
@@ -75,7 +82,7 @@ def main() -> int:
 
     print(
         f"{planned} run(s): {len(seeds)} seed(s) x {len(args.variants)} variant(s), "
-        f"{args.mode} on {MODELS.get(args.model, args.model)}\n"
+        f"{args.mode}/{args.shape} on {MODELS.get(args.model, args.model)}\n"
     )
 
     for seed in seeds:

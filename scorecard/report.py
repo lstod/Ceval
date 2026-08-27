@@ -51,7 +51,7 @@ def markdown(path: Path = store.DEFAULT_PATH) -> str:
     # measured on Haiku would show a large effect and attribute it to the Skill edit; the
     # effect would be the model. Preferring the pair that actually has both arms is what
     # keeps that comparison honest.
-    def _arms(mode: str, model: str) -> dict[str, list[store.Row]]:
+    def _arms(mode: str, shape: str, model: str) -> dict[str, list[store.Row]]:
         return {
             v: [
                 r
@@ -59,20 +59,21 @@ def markdown(path: Path = store.DEFAULT_PATH) -> str:
                 if r.criterion == HEADLINE
                 and r.variant == v
                 and r.mode == mode
+                and r.shape == shape
                 and _model_slug(r.model) == model
             ]
             for v in variants
         }
 
-    candidates = sorted({(r.mode, _model_slug(r.model)) for r in scores.values()})
-    scoped = [(m, mdl, _arms(m, mdl)) for m, mdl in candidates]
-    scoped = [s for s in scoped if any(s[2].values())]
+    candidates = sorted({(r.mode, r.shape, _model_slug(r.model)) for r in scores.values()})
+    scoped = [(m, sh, mdl, _arms(m, sh, mdl)) for m, sh, mdl in candidates]
+    scoped = [s for s in scoped if any(s[3].values())]
     # Both arms beats one arm; triage beats deep, since triage is the sweep with all 15 seeds.
-    scoped.sort(key=lambda s: (sum(1 for v in s[2].values() if v), s[0] == "triage"), reverse=True)
+    scoped.sort(key=lambda s: (sum(1 for v in s[3].values() if v), s[0] == "triage"), reverse=True)
 
     if scoped:
-        mode, model, headline_rows = scoped[0]
-        lines.append(f"## The headline — {mode}, {model}")
+        mode, shape, model, headline_rows = scoped[0]
+        lines.append(f"## The headline — {mode}, {model}, {shape}")
         lines.append("")
         for variant in variants:
             passed, applicable = store.pass_rate(headline_rows.get(variant) or [])
@@ -96,9 +97,11 @@ def markdown(path: Path = store.DEFAULT_PATH) -> str:
     # Sectioned by (mode, model), not by mode alone. A cell reading 6/6 that is really three
     # Haiku runs and three Sonnet runs averages away the entire model-tier finding, and step
     # 3 exists to make that finding visible.
-    pairs = sorted({(r.mode, _model_slug(r.model)) for r in scores.values()})
-    for mode, model in pairs:
-        criteria = store.by_criterion(mode, path, model=None if model == "none" else model)
+    pairs = sorted({(r.mode, r.shape, _model_slug(r.model)) for r in scores.values()})
+    for mode, shape, model in pairs:
+        criteria = store.by_criterion(
+            mode, path, model=None if model == "none" else model, shape=shape
+        )
         criteria = {
             c: {v: rows for v, rows in per.items() if rows}
             for c, per in criteria.items()
@@ -106,7 +109,11 @@ def markdown(path: Path = store.DEFAULT_PATH) -> str:
         }
         criteria = {
             c: {
-                v: [r for r in rows if _model_slug(r.model) == model and r.mode == mode]
+                v: [
+                    r
+                    for r in rows
+                    if _model_slug(r.model) == model and r.mode == mode and r.shape == shape
+                ]
                 for v, rows in per.items()
             }
             for c, per in criteria.items()
@@ -114,7 +121,7 @@ def markdown(path: Path = store.DEFAULT_PATH) -> str:
         criteria = {c: {v: rows for v, rows in per.items() if rows} for c, per in criteria.items() if any(per.values())}
         if not criteria:
             continue
-        lines.append(f"## {mode.title()} sweep — {model}")
+        lines.append(f"## {mode.title()} sweep — {model}, {shape}")
         lines.append("")
         section_variants = [v for v in variants if any(v in per for per in criteria.values())]
         header = "| criterion | tier | " + " | ".join(section_variants) + " | moved |"
@@ -173,30 +180,38 @@ def chart(path: Path = store.DEFAULT_PATH, out: Path | None = None) -> Path | No
     # Scoped to a single (mode, model) pair, for the reason the headline is: pooling a Sonnet
     # baseline with a Haiku one produces a bar that is an average of two different experiments
     # and reads as a single result. Prefer the pair that has both arms, then the widest one.
-    def _coverage(mode: str, model: str) -> tuple[int, int]:
+    def _coverage(mode: str, shape: str, model: str) -> tuple[int, int]:
         rows = [
-            r for r in scores.values() if r.mode == mode and _model_slug(r.model) == model
+            r
+            for r in scores.values()
+            if r.mode == mode and r.shape == shape and _model_slug(r.model) == model
         ]
         return len({r.variant for r in rows}), len({r.seed for r in rows})
 
-    pairs = sorted({(r.mode, _model_slug(r.model)) for r in scores.values()})
+    pairs = sorted({(r.mode, r.shape, _model_slug(r.model)) for r in scores.values()})
     if not pairs:
         return None
-    mode, model = max(pairs, key=lambda p: _coverage(*p))
+    mode, shape, model = max(pairs, key=lambda p: _coverage(*p))
 
     scores = {
         k: r
         for k, r in scores.items()
-        if r.mode == mode and _model_slug(r.model) == model
+        if r.mode == mode and r.shape == shape and _model_slug(r.model) == model
     }
     variants = [v for v in ("baseline", "regression") if any(r.variant == v for r in scores.values())]
     if len(variants) < 1:
         return None
 
-    criteria = store.by_criterion(mode, path, model=None if model == "none" else model)
+    criteria = store.by_criterion(
+        mode, path, model=None if model == "none" else model, shape=shape
+    )
     criteria = {
         c: {
-            v: [r for r in rows if _model_slug(r.model) == model and r.mode == mode]
+            v: [
+                r
+                for r in rows
+                if _model_slug(r.model) == model and r.mode == mode and r.shape == shape
+            ]
             for v, rows in per.items()
         }
         for c, per in criteria.items()
@@ -261,7 +276,7 @@ def chart(path: Path = store.DEFAULT_PATH, out: Path | None = None) -> Path | No
     ax.set_yticks(list(y))
     ax.set_yticklabels([f"{'* ' if c == HEADLINE else ''}{c}" for c in labels], fontsize=8.5)
     ax.set_xlim(0, 108)
-    ax.set_xlabel(f"pass rate across fixture seeds (%) — {mode} sweep, {model}")
+    ax.set_xlabel(f"pass rate across fixture seeds (%) — {mode} sweep, {model}, {shape}")
     ax.set_title(
         "Ceval — one Skill edit, measured\nremoving trigger C (person_concentration_pct > 70) "
         "from step 4 of assemble-delivery-pack",

@@ -30,17 +30,25 @@ from scorecard import report as report_mod, store  # noqa: E402
 def find_runs(args: argparse.Namespace) -> list[Path]:
     if args.run:
         return [Path(args.run)]
-    # runs/<variant>/<mode>/<model>/<seed>/
+    # runs/<variant>/<mode>/<shape>/<model>/<seed>/
     out = []
-    for path in sorted(config.RUNS_DIR.glob("*/*/*/*")):
+    for path in sorted(config.RUNS_DIR.glob("*/*/*/*/*")):
         if not (path / "run.json").exists():
             continue
-        variant, mode, model = path.parts[-4], path.parts[-3], path.parts[-2]
+        # `runs/_validation/` holds deliberately corrupted copies for judging the judge. They
+        # sat at a shallower depth than real runs until shape was added to the path, and were
+        # excluded by accident rather than on purpose -- which would have put eight broken runs
+        # onto the scorecard the moment the glob got one level deeper.
+        if path.parts[-5].startswith("_"):
+            continue
+        variant, mode, shape, model = path.parts[-5], path.parts[-4], path.parts[-3], path.parts[-2]
         if args.variant and variant != args.variant:
             continue
         if args.mode and mode != args.mode:
             continue
         if args.model and model != args.model:
+            continue
+        if args.shape and shape != args.shape:
             continue
         out.append(path)
     return out
@@ -52,6 +60,7 @@ def main() -> int:
     parser.add_argument("--variant")
     parser.add_argument("--mode", choices=("triage", "deep"))
     parser.add_argument("--model", help="model slug, e.g. haiku-4-5")
+    parser.add_argument("--shape", choices=("fanout", "serial"))
     parser.add_argument("--judge", action="store_true", help="also run tier two")
     parser.add_argument("--provider", choices=("anthropic", "bedrock"), default=None)
     parser.add_argument("--report", action="store_true", help="render the scorecard")
@@ -75,6 +84,7 @@ def main() -> int:
                 variant=run.variant,
                 seed=run.seed,
                 mode=run.mode,
+                shape=run.meta.get("shape", "fanout"),
                 criterion=s.criterion,
                 tier=s.tier,
                 passed=s.passed,
@@ -97,6 +107,7 @@ def main() -> int:
                         variant=run.variant,
                         seed=run.seed,
                         mode=run.mode,
+                        shape=run.meta.get("shape", "fanout"),
                         criterion=verdict.criterion,
                         tier="judge",
                         passed=verdict.passed,

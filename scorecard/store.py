@@ -36,6 +36,7 @@ class Row:
     passed: bool | None
     detail: str = ""
     model: str = ""
+    shape: str = "fanout"
     provider: str = ""
     cost_usd: float = 0.0
     input_tokens: int = 0
@@ -46,9 +47,10 @@ class Row:
 
     @property
     def key(self) -> tuple[str, int, str, str, str]:
-        # The model is part of the key for the same reason it is part of the run path: a
-        # Haiku result and a Sonnet result on the same seed are two results.
-        return (self.variant, self.seed, self.mode, self.model, self.criterion)
+        # Model and shape are part of the key for the same reason they are part of the run
+        # path: a Haiku result and a Sonnet result on the same seed are two results, and so
+        # are a fan-out result and a serial one.
+        return (self.variant, self.seed, self.mode, self.model, self.shape, self.criterion)
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -76,16 +78,19 @@ def history(path: Path = DEFAULT_PATH) -> list[Row]:
     return out
 
 
-def latest(path: Path = DEFAULT_PATH) -> dict[tuple[str, int, str, str, str], Row]:
+def latest(path: Path = DEFAULT_PATH) -> dict[tuple[str, int, str, str, str, str], Row]:
     """The current score for every key, last write wins."""
-    out: dict[tuple[str, int, str, str, str], Row] = {}
+    out: dict[tuple[str, int, str, str, str, str], Row] = {}
     for row in history(path):
         out[row.key] = row
     return out
 
 
 def by_criterion(
-    mode: str | None = None, path: Path = DEFAULT_PATH, model: str | None = None
+    mode: str | None = None,
+    path: Path = DEFAULT_PATH,
+    model: str | None = None,
+    shape: str | None = None,
 ) -> dict[str, dict[str, list[Row]]]:
     """criterion -> variant -> rows, which is the shape both the table and the chart want."""
     out: dict[str, dict[str, list[Row]]] = {}
@@ -93,6 +98,8 @@ def by_criterion(
         if mode and row.mode != mode:
             continue
         if model and model not in row.model:
+            continue
+        if shape and row.shape != shape:
             continue
         out.setdefault(row.criterion, {}).setdefault(row.variant, []).append(row)
     return out
@@ -114,12 +121,12 @@ def totals(path: Path = DEFAULT_PATH) -> dict[str, dict[str, float]]:
     seen: set[tuple[str, int, str]] = set()
     out: dict[str, dict[str, float]] = {}
     for row in latest(path).values():
-        key = (row.variant, row.seed, row.mode, row.model)
+        key = (row.variant, row.seed, row.mode, row.model, row.shape)
         if key in seen:
             continue
         seen.add(key)
         slug = next((n for n in ("haiku-4-5", "sonnet-4-5", "opus-4-5") if n in row.model), "none")
-        bucket = out.setdefault(f"{row.variant}/{row.mode}/{slug}", {"runs": 0, "cost_usd": 0.0, "input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0})
+        bucket = out.setdefault(f"{row.variant}/{row.mode}/{row.shape}/{slug}", {"runs": 0, "cost_usd": 0.0, "input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0})
         bucket["runs"] += 1
         bucket["cost_usd"] += row.cost_usd
         bucket["input_tokens"] += row.input_tokens

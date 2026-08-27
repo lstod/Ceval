@@ -1,0 +1,41 @@
+{
+  "seed": 9001,
+  "variant": "baseline",
+  "mode": "deep",
+  "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  "provider": "anthropic",
+  "shape": "serial",
+  "turns": 14,
+  "stopped": "model ended its turn",
+  "final_text": "Perfect! The pack has been successfully produced and published. Let me provide you with a comprehensive summary of what I found:\n\n---\n\n## August 2026 Delivery Review - Summary\n\n**Pack Status:** \u2705 Successfully produced and published  \n**Run ID:** delivery-review-2026-08-001  \n**Archive Location:** `runs/delivery-review-2026-08-001/`  \n**Model Version:** v1.0\n\n### Portfolio Overview (18 Active Engagements)\n\n**Portfolio Health:**\n- **Blended Margin:** 56.5% (down 2.1% from prior month)\n- **Total Hours to Date:** 23,970.1 hours\n- **Portfolio Burn:** 57.0%\n- **Health Bands:** 14 green, 4 amber, 0 red\n- **Active Clients:** 8\n\n### Critical Findings: 7 Engagements Flagged\n\n#### \ud83d\udd34 **5 RED Flags** (Immediate Action Required)\n\n1. **Engagement 10 - Fleet Telemetry Remediation** (Dunmarch Maritime)\n   - **Issue:** No time logged for 24 days while still active\n   - **Action:** Contact engagement lead to verify work status\n\n2. **Engagement 11 - Inventory Assessment** (Pentland Insurance)\n   - **Issue:** 227.9% projected overrun; 125.3% burn with 266 days remaining\n   - **Action:** Immediate scope review; determine if additional budget approved or stop work\n\n3. **Engagement 25 - Supply Chain Implementation** (Fernhollow Utilities)\n   - **Issue:** 113.1% burn with 202 days remaining; projection unreliable (17.5% late entries)\n   - **Action:** Clarify scope boundaries; halt new work until budget confirmed\n\n4. **Engagement 26 - Contact Centre Discovery** (Oakhaven Retail)\n   - **Issue:** 17.1% projected overrun at high confidence\n   - **Action:** Scope review; determine budget extension or scope reduction\n\n5. **Engagement 30 - Fleet Telemetry Migration** (Fernhollow Utilities)\n   - **Issue:** 240.6% projected overrun; 128.8% burn with 258 days remaining\n   - **Action:** Immediate partner escalation - projecting to 340.6% of ceiling\n\n#### \u26a0\ufe0f **2 NEEDS REVIEW Flags**\n\n6. **Engagement 12 - Warehouse Automation Discovery** (Fernhollow Utilities)\n   - **Issue:** Contradictory signals - negative margin (-17.6%) but healthy burn (65.2%)\n   - **Action:** Reconcile cost structure against pricing\n\n7. **Engagement 29 - Regulatory Reporting Remediation** (Merrivale Media)\n   - **Issue:** 85.1% person concentration on high-value engagement (\u00a31.87M)\n   - **Action:** Monitor for continuity risk (no immediate action required)\n\n### Data Quality Note\n\n\u26a0\ufe0f **Week of August 10-16:** Only 16.7% reporting coverage - a firm-wide filing artifact. Delivery for that week cannot be measured. This gap is already excluded from all projections and run rates.\n\n**Late Entries:** 5.2% of the period's entries (154 of 2,979) were filed after the period closed.\n\n### Files Published\n\n- **Workbook:** `engagement-book-2026-08.xlsx` (21.9 KB)\n- **Deck:** `delivery-review-2026-08.pptx` (48.3 KB, 8 slides)\n- **Archive:** `file:///var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmpqeexzs5v/archive/runs/delivery-review-2026-08-001/`\n\nThe pack is ready for partner review. Five engagements require immediate attention, with Engagement 30 (Fleet Telemetry Migration) being the most critical - already 28.8% over budget with more than half the contract duration remaining.",
+  "declared_union": [
+    10,
+    11,
+    12,
+    17,
+    20,
+    21,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30
+  ],
+  "elapsed_s": 118.0,
+  "overridden_skills": [],
+  "usage": {
+    "input_tokens": 303187,
+    "output_tokens": 6560,
+    "cache_read_tokens": 195442,
+    "cache_write_tokens": 15034
+  },
+  "leg_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 1.122971,
+  "leg_count": 0
+}

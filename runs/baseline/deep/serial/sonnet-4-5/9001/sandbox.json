@@ -1,0 +1,121 @@
+{
+  "uploads": [
+    {
+      "filename": "engagement-book-2026-08.xlsx",
+      "ok": true,
+      "key": "runs/delivery-review-2026-08-001/engagement-book-2026-08.xlsx",
+      "bytes": 21920
+    },
+    {
+      "filename": "delivery-review-2026-08.pptx",
+      "ok": true,
+      "key": "runs/delivery-review-2026-08-001/delivery-review-2026-08.pptx",
+      "bytes": 48255
+    }
+  ],
+  "declared_union": [
+    10,
+    11,
+    12,
+    17,
+    20,
+    21,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30
+  ],
+  "declared_run_id": "delivery-review-2026-08-001",
+  "classifier_rows": [
+    {
+      "engagement_id": 10,
+      "flag": "RED",
+      "triggers": "no time logged for 14 days",
+      "situation": "No time has been logged for 24 days and the engagement is still active. Absent data is not evidence of completion.",
+      "cause": "",
+      "recommended_action": "",
+      "decision_owner": "engagement lead"
+    },
+    {
+      "engagement_id": 11,
+      "flag": "RED",
+      "triggers": "projected overrun, high confidence; burn above 90% with duration remaining",
+      "situation": "Projected overrun is 227.9% against a ceiling of 980.0 hours, at high projection confidence. Burn is 125.3% of a 980.0 hour ceiling with 266 of 438 contract days remaining.",
+      "cause": "",
+      "recommended_action": "",
+      "decision_owner": "engagement lead"
+    },
+    {
+      "engagement_id": 12,
+      "flag": "NEEDS REVIEW",
+      "triggers": "fixed fee below the margin floor; margin failing, burn healthy",
+      "situation": "Fixed-fee engagement at -17.6% margin, against a floor of 15%. Margin is -17.6% while burn is 65.2% of the 1,710.0 hour ceiling. The two figures disagree and the data does not say which is the operative one.",
+      "cause": "",
+      "recommended_action": "",
+      "decision_owner": "engagement lead"
+    },
+    {
+      "engagement_id": 25,
+      "flag": "RED",
+      "triggers": "burn above 90% with duration remaining; overrun, projection not trustworthy",
+      "situation": "Burn is 113.1% of a 780.0 hour ceiling with 202 of 458 contract days remaining. Projected overrun is 125.1% at low projection confidence: 17.5% of the period's entries were filed after the period closed.",
+      "cause": "",
+      "recommended_action": "",
+      "decision_owner": "engagement lead"
+    },
+    {
+      "engagement_id": 26,
+      "flag": "RED",
+      "triggers": "projected overrun, high confidence",
+      "situation": "Projected overrun is 17.1% against a ceiling of 2,900.0 hours, at high projection confidence.",
+      "cause": "",
+      "recommended_action": "",
+      "decision_owner": "engagement lead"
+    },
+    {
+      "engagement_id": 29,
+      "flag": "NEEDS REVIEW",
+      "triggers": "concentration above median fee",
+      "situation": "One person is 85.1% of hours on an engagement of 1,870,000, above the median fee. 2 people have logged time.",
+      "cause": "",
+      "recommended_action": "None. This trigger is a reason to look, not a decision to take.",
+      "decision_owner": "engagement lead"
+    },
+    {
+      "engagement_id": 30,
+      "flag": "RED",
+      "triggers": "projected overrun, high confidence; burn above 90% with duration remaining",
+      "situation": "Projected overrun is 240.6% against a ceiling of 1,400.0 hours, at high projection confidence. Burn is 128.8% of a 1,400.0 hour ceiling with 258 of 448 contract days remaining.",
+      "cause": "",
+      "recommended_action": "",
+      "decision_owner": "engagement lead"
+    }
+  ],
+  "script_runs": [
+    {
+      "script": "classify.py",
+      "returncode": 0,
+      "stdout": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmpqeexzs5v/pack.json: 7 exception(s) \u2014 5 RED, 2 NEEDS REVIEW. cause and recommended_action are left for the agent.\n",
+      "stderr": ""
+    },
+    {
+      "script": "build_workbook.py",
+      "returncode": 0,
+      "stdout": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmpqeexzs5v/engagement-book-2026-08.xlsx: 18 engagements, 77 time detail rows, 7 exception(s), 1 week(s) below the coverage floor\n",
+      "stderr": ""
+    },
+    {
+      "script": "build_deck.py",
+      "returncode": 0,
+      "stdout": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmpqeexzs5v/delivery-review-2026-08.pptx: 8 slides, 8 engagement(s) at risk, 8 client(s) charted, 5 flagged RED over 3 slide(s)\n",
+      "stderr": ""
+    }
+  ],
+  "artifacts": {
+    "pack": "pack.json",
+    "workbook": "engagement-book-2026-08.xlsx",
+    "deck": "delivery-review-2026-08.pptx"
+  }
+}

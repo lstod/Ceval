@@ -38,6 +38,7 @@ async def go(args: argparse.Namespace, workdir: Path) -> int:
         variant=args.variant,
         mode=args.mode,
         model=MODELS.get(args.model, args.model),
+        shape=args.shape,
         workdir=workdir,
     )
     result = await runner.run()
@@ -66,6 +67,12 @@ def main() -> int:
     parser.add_argument("--mode", default="deep", choices=("triage", "deep"))
     parser.add_argument(
         "--model", default=config.RUNNER, help="haiku, sonnet, or a full model id"
+    )
+    parser.add_argument(
+        "--shape",
+        choices=("fanout", "serial"),
+        default="fanout",
+        help="fanout: the workflow as written. serial: as Cowork actually executes it.",
     )
     parser.add_argument("--provider", choices=("anthropic", "bedrock"), default=None)
     parser.add_argument("--no-reseed", action="store_true")

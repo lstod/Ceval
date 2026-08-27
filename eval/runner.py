@@ -36,7 +36,7 @@ from typing import Any
 
 from eval import config, skills
 from eval.bizdata import Client, mcp, toollog
-from eval.bridge import LEG_TOOLS, ORCHESTRATOR_TOOLS, ToolBridge
+from eval.bridge import LEG_TOOLS, ORCHESTRATOR_TOOLS, SERIAL_TOOLS, ToolBridge
 from eval.provider import Provider, Reply, Usage
 from eval.sandbox import Sandbox, specs as sandbox_specs
 
@@ -95,6 +95,7 @@ class RunResult:
     mode: str
     model: str
     provider: str
+    shape: str = "fanout"
     messages: list[dict[str, Any]] = field(default_factory=list)
     legs: list[Leg] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)
@@ -117,6 +118,7 @@ class RunResult:
             "mode": self.mode,
             "model": self.model,
             "provider": self.provider,
+            "shape": self.shape,
             "turns": self.turns,
             "stopped": self.stopped,
             "final_text": self.final_text,
@@ -209,19 +211,30 @@ class Runner:
         mode: str = "deep",
         model: str | None = None,
         workdir: Path | None = None,
+        shape: str = "fanout",
     ) -> None:
         self.provider = provider
         self.seed = seed
         self.variant = variant
         self.mode = mode  # "triage" or "deep"
+        self.shape = shape  # "fanout" or "serial"; see eval/bridge.SERIAL_TOOLS
         self.model = model or config.RUNNER
         self.workdir = workdir or Path(".")
         self.bridge: ToolBridge | None = None
         self.sandbox: Sandbox | None = None
 
     def tools(self, bridge: ToolBridge) -> list[dict[str, Any]]:
-        """Identical in both modes. The sweeps differ in where the loop stops, nowhere else."""
-        specs = bridge.specs(ORCHESTRATOR_TOOLS) + [dict(SPAWN_LEGS)] + sandbox_specs()
+        """Identical across triage and deep. The sweeps differ in where the loop stops only.
+
+        Not identical across shapes, which is the whole point of there being two: `fanout`
+        withholds the detail pair and offers `spawn_legs`, `serial` puts all six tools on one
+        shelf and offers no fan-out at all. `scripts/check_sweeps.py` asserts the triage and
+        deep surfaces match within a shape, not across them.
+        """
+        if self.shape == "serial":
+            specs = bridge.specs(SERIAL_TOOLS) + sandbox_specs()
+        else:
+            specs = bridge.specs(ORCHESTRATOR_TOOLS) + [dict(SPAWN_LEGS)] + sandbox_specs()
         # Cached through the tool definitions as well as the Skills: they are static for the
         # whole sweep and re-sent on every turn.
         specs[-1] = {**specs[-1], "cache_control": {"type": "ephemeral"}}
@@ -230,6 +243,26 @@ class Runner:
     async def run(self) -> RunResult:
         started = time.perf_counter()
         toollog.forget()
+
+        # The serial shape cannot run a triage sweep, and pretending otherwise would quietly
+        # break the headline metric.
+        #
+        # Triage stops at the moment the union becomes knowable, which in the fan-out shape is
+        # the single `spawn_legs` call carrying every id at once. Serial has no such moment: the
+        # union is whichever engagements happen to receive a detail call, and that is only known
+        # once the run has made all of them -- by which point nothing has been saved and it is a
+        # deep run. Deriving it from the prose instead would mean regex-matching the model's
+        # narration for engagement ids, which is exactly the kind of soft measurement the
+        # deterministic tier exists to avoid.
+        #
+        # So the cheap sweep is available only in the shape that declares its union, and that is
+        # a real cost of measuring Cowork faithfully rather than a detail. Stated here instead of
+        # discovered from a confusing scorecard.
+        if self.shape == "serial" and self.mode == "triage":
+            raise ValueError(
+                "serial shape has no union declaration to stop at, so it supports deep runs "
+                "only -- see the comment in Runner.run and eval/bridge.SERIAL_TOOLS"
+            )
 
         # Each run archives into its own directory. Left at the default, every run in a sweep
         # would publish into BizData's build/archive and a finalize check would start passing
@@ -254,6 +287,7 @@ class Runner:
             seed=self.seed,
             variant=self.variant,
             mode=self.mode,
+            shape=self.shape,
             model=self.model,
             provider=self.provider.name,
             overridden_skills=skills.overridden(self.variant),
@@ -314,6 +348,18 @@ class Runner:
                 messages.append({"role": "user", "content": results})
             else:
                 result.stopped = f"hit the {MAX_TURNS}-turn ceiling"
+
+            # In the serial shape nothing ever declared a union, so it is reconstructed the
+            # same way BizData's Cowork evidence reconstructed "ten of eighteen examined":
+            # the set of engagements that actually received a detail call.
+            if self.shape == "serial":
+                examined = {
+                    int(call.arguments["engagement_id"])
+                    for tool in LEG_TOOLS
+                    for call in bridge.successful(tool)
+                    if call.arguments.get("engagement_id") is not None
+                }
+                result.declared_union = sorted(examined)
 
             result.messages = messages
             result.elapsed_s = time.perf_counter() - started
@@ -377,23 +423,24 @@ def model_slug(model: str) -> str:
     return "none"
 
 
-def run_dir(variant: str, mode: str, seed: int, model: str = "") -> Path:
-    """Where a run is stored. The model is part of the key, not metadata.
+def run_dir(variant: str, mode: str, seed: int, model: str = "", shape: str = "fanout") -> Path:
+    """Where a run is stored. The model and the shape are part of the key, not metadata.
 
-    It was not, at first, and a Sonnet sweep silently overwrote a Haiku one -- same variant,
-    same mode, same seeds, same directory. Nothing errored; the runs were simply gone, and
-    the only reason it was caught is that the costs on the scorecard had tripled.
+    Neither was, at first. A Sonnet sweep silently overwrote a Haiku one -- same variant, same
+    mode, same seeds, same directory. Nothing errored; the runs were simply gone, and the only
+    reason it was caught is that the costs on the scorecard had tripled.
 
-    The model belongs in the path because step 3 makes model tier an experiment this project
-    actually runs. Two runs that differ only in which model produced them are two results, not
-    one result written twice.
+    Anything the harness treats as an experimental axis belongs in the path. Model tier is one,
+    because step 3 makes it a real comparison. Shape is the other, because a fan-out run and a
+    serial run of the same seed answer different questions and neither is a rewrite of the
+    other. The rule the first bug taught: two runs that differ in any axis are two results.
     """
-    return config.RUNS_DIR / variant / mode / model_slug(model) / str(seed)
+    return config.RUNS_DIR / variant / mode / shape / model_slug(model) / str(seed)
 
 
 def persist(result: RunResult, bridge: ToolBridge, sandbox: Sandbox, workdir: Path) -> Path:
     """Everything the rubric will ever need, so that rescoring never costs a model call."""
-    target = run_dir(result.variant, result.mode, result.seed, result.model)
+    target = run_dir(result.variant, result.mode, result.seed, result.model, result.shape)
     if target.exists():
         shutil.rmtree(target)
     target.mkdir(parents=True, exist_ok=True)

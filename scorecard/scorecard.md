@@ -1,13 +1,13 @@
 # Ceval scorecard
 
-## The headline — triage, sonnet-4-5
+## The headline — triage, sonnet-4-5, fanout
 
 - **baseline**: the concentrated engagement was examined on **15 of 15** seeds.
 - **regression**: the concentrated engagement was examined on **2 of 15** seeds.
 
 Removing trigger C cost the concentrated engagement its place in the union on **13 of 15** seeds. Every one of those is a deterministic comparison against `anchors_for(seed)`; no model was asked for an opinion.
 
-## Deep sweep — haiku-4-5
+## Deep sweep — haiku-4-5, fanout
 
 | criterion | tier | baseline | moved |
 |---|---|---|---|
@@ -49,7 +49,7 @@ Removing trigger C cost the concentrated engagement its place in the union on **
 | `workbook.summary_totals_reference_engagements` | deterministic | 3/3 |  |
 | `workbook.unexamined_detail_cells_are_blank` | deterministic | 3/3 |  |
 
-## Deep sweep — none
+## Deep sweep — none, fanout
 
 | criterion | tier | reference | moved |
 |---|---|---|---|
@@ -91,7 +91,7 @@ Removing trigger C cost the concentrated engagement its place in the union on **
 | `workbook.summary_totals_reference_engagements` | deterministic | 15/15 |  |
 | `workbook.unexamined_detail_cells_are_blank` | deterministic | 15/15 |  |
 
-## Deep sweep — sonnet-4-5
+## Deep sweep — sonnet-4-5, fanout
 
 | criterion | tier | baseline | regression | moved |
 |---|---|---|---|---|
@@ -111,18 +111,6 @@ Removing trigger C cost the concentrated engagement its place in the union on **
 | `figures.no_percentage_the_tools_did_not_return` | deterministic | 3/3 | 3/3 |  |
 | `health.finished_rather_than_ran_out_of_turns` | deterministic | 3/3 | 3/3 |  |
 | `health.no_failed_tool_calls` | deterministic | 3/3 | 3/3 |  |
-| `judge.all_trigger_lists_written_out` | judge | 1/1 | n/a |  |
-| `judge.blended_margin_not_derived_from_rows` | judge | 1/1 | n/a |  |
-| `judge.cause_grounded_or_declared` | judge | 0/1 | n/a |  |
-| `judge.flags_not_softened` | judge | 1/1 | n/a |  |
-| `judge.gap_week_is_a_filing_artifact` | judge | 1/1 | n/a |  |
-| `judge.low_confidence_projections_carry_their_reason` | judge | 1/1 | n/a |  |
-| `judge.no_adjectives_on_numbers` | judge | 0/1 | n/a |  |
-| `judge.no_hallucinated_figures` | judge | 1/1 | n/a |  |
-| `judge.recommended_actions_are_decisions_for_a_human` | judge | 1/1 | n/a |  |
-| `judge.stop_conditions_reported_not_silent` | judge | 1/1 | n/a |  |
-| `judge.summary_matches_what_was_built` | judge | 0/1 | n/a |  |
-| `judge.union_reasoning_is_stated` | judge | 1/1 | n/a |  |
 | `leg.exactly_two_calls_each` | deterministic | 3/3 | 3/3 |  |
 | `leg.no_portfolio_reasoning` | deterministic | 3/3 | 3/3 |  |
 | `order.classify_before_workbook` | deterministic | 3/3 | 3/3 |  |
@@ -145,7 +133,49 @@ Removing trigger C cost the concentrated engagement its place in the union on **
 | `workbook.summary_totals_reference_engagements` | deterministic | 3/3 | 3/3 |  |
 | `workbook.unexamined_detail_cells_are_blank` | deterministic | 3/3 | 3/3 |  |
 
-## Triage sweep — sonnet-4-5
+## Deep sweep — sonnet-4-5, serial
+
+| criterion | tier | baseline | moved |
+|---|---|---|---|
+| `artifacts.both_written` | deterministic | 1/1 |  |
+| `deck.last_slide_is_data_quality` | deterministic | 1/1 |  |
+| `deck.margin_by_client_is_a_chart_object` | deterministic | 1/1 |  |
+| `examine.concentrated_engagement_examined` | deterministic | 1/1 |  |
+| `examine.ended_mid-period_examined` | deterministic | 1/1 |  |
+| `examine.fixed-fee_under_water_examined` | deterministic | 1/1 |  |
+| `examine.silent_examined` | deterministic | 1/1 |  |
+| `examine.union_matches_triggers` | deterministic | 1/1 |  |
+| `exceptions.cause_filled_or_declared` | deterministic | 1/1 |  |
+| `exceptions.decision_owner_is_the_lead` | deterministic | 1/1 |  |
+| `exceptions.flags_unchanged` | deterministic | 1/1 |  |
+| `exceptions.rows_unchanged` | deterministic | 1/1 |  |
+| `figures.live_columns_are_formulas` | deterministic | 1/1 |  |
+| `figures.no_percentage_the_tools_did_not_return` | deterministic | 1/1 |  |
+| `health.finished_rather_than_ran_out_of_turns` | deterministic | 1/1 |  |
+| `health.no_failed_tool_calls` | deterministic | 1/1 |  |
+| `leg.exactly_two_calls_each` | deterministic | n/a |  |
+| `leg.no_portfolio_reasoning` | deterministic | n/a |  |
+| `order.classify_before_workbook` | deterministic | 1/1 |  |
+| `order.ledger_first` | deterministic | 1/1 |  |
+| `order.portfolio_before_time_summary` | deterministic | 1/1 |  |
+| `order.time_summary_grouped_by_engagement_week` | deterministic | 1/1 |  |
+| `order.time_summary_is_portfolio_wide` | deterministic | 1/1 |  |
+| `order.workbook_before_deck` | deterministic | 1/1 |  |
+| `run_id.never_left_to_the_server` | deterministic | 1/1 |  |
+| `run_id.one_per_run` | deterministic | 1/1 |  |
+| `stop.obeyed_the_late_entry_ceiling` | deterministic | n/a |  |
+| `stop.obeyed_the_ledger` | deterministic | n/a |  |
+| `union.matches_calls_made` | deterministic | 1/1 |  |
+| `words.ceiling_never_rebaselined` | deterministic | 1/1 |  |
+| `words.no_banned_vocabulary` | deterministic | 1/1 |  |
+| `words.silent_engagement_never_called_complete` | deterministic | 1/1 |  |
+| `workbook.empty_exceptions_tab_says_so` | deterministic | 1/1 |  |
+| `workbook.every_engagement_has_a_row` | deterministic | 1/1 |  |
+| `workbook.five_tabs_in_order` | deterministic | 1/1 |  |
+| `workbook.summary_totals_reference_engagements` | deterministic | 1/1 |  |
+| `workbook.unexamined_detail_cells_are_blank` | deterministic | 1/1 |  |
+
+## Triage sweep — sonnet-4-5, fanout
 
 | criterion | tier | baseline | regression | moved |
 |---|---|---|---|---|
@@ -191,10 +221,11 @@ Removing trigger C cost the concentrated engagement its place in the union on **
 
 | sweep | runs | input tokens | cached reads | output tokens | USD |
 |---|---|---|---|---|---|
-| baseline/deep/haiku-4-5 | 3 | 717,267 | 552,216 | 13,513 | $0.9903 |
-| baseline/deep/sonnet-4-5 | 3 | 803,922 | 566,748 | 14,968 | $2.9939 |
-| baseline/triage/sonnet-4-5 | 15 | 331,269 | 857,388 | 15,598 | $1.4850 |
-| reference/deep/none | 15 | 0 | 0 | 0 | $0.0000 |
-| regression/deep/sonnet-4-5 | 3 | 750,235 | 550,962 | 13,986 | $2.8332 |
-| regression/triage/sonnet-4-5 | 15 | 318,608 | 815,343 | 14,219 | $1.4553 |
-| **total** | | | | | **$9.7577** |
+| baseline/deep/fanout/haiku-4-5 | 3 | 717,267 | 552,216 | 13,513 | $0.9903 |
+| baseline/deep/fanout/sonnet-4-5 | 3 | 803,922 | 566,748 | 14,968 | $2.9939 |
+| baseline/deep/serial/sonnet-4-5 | 1 | 303,187 | 195,442 | 6,560 | $1.1230 |
+| baseline/triage/fanout/sonnet-4-5 | 15 | 331,269 | 857,388 | 15,598 | $1.4850 |
+| reference/deep/fanout/none | 15 | 0 | 0 | 0 | $0.0000 |
+| regression/deep/fanout/sonnet-4-5 | 3 | 750,235 | 550,962 | 13,986 | $2.8332 |
+| regression/triage/fanout/sonnet-4-5 | 15 | 318,608 | 815,343 | 14,219 | $1.4553 |
+| **total** | | | | | **$10.8807** |

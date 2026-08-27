@@ -33,9 +33,8 @@ from eval.bizdata import Client, mcp, toollog
 # its engagement against the portfolio -- which is the one thing a leg must not do.
 LEG_TOOLS = ("get_engagement_burn", "get_financials")
 
-# What the orchestrator sees directly: the four that are not per-engagement detail. The
-# detail pair is reachable only through `spawn_legs`, which is how Cowork works -- fan-out is
-# a distinct capability there, not another tool on the same shelf.
+# What the orchestrator sees directly in the fan-out shape: the four that are not
+# per-engagement detail. The detail pair is reachable only through `spawn_legs`.
 #
 # This costs nothing in coverage and buys precision. Step 5 of the SKILL warns against
 # calling get_engagement_burn for all eighteen engagements to be thorough, and that failure
@@ -49,6 +48,25 @@ ORCHESTRATOR_TOOLS = (
     "get_time_summary",
     "publish_pack",
 )
+
+# All six on one shelf, which is what Cowork actually presents -- and the shape this harness
+# could not produce until it was added.
+#
+# BizData measured a real Cowork run (BizData/docs/evidence/step-13-cowork-run.txt) against
+# this same plugin and connector. `SKILL.md` step 4a instructs one subagent per engagement.
+# Cowork did not do it. It made all twenty detail calls itself, serially, and organised them
+# tool-major -- ten `get_engagement_burn`, then ten `get_financials` -- so the calls were not
+# even leg-shaped. The evidence puts it plainly: "The instruction did not take."
+#
+# Withholding the detail pair therefore modelled an aspiration rather than an observation, and
+# forced a fan-out the product does not perform. Worse, the rubric scored the *absence* of legs
+# as a failure, so a faithful Cowork run fed through this harness would have lost two criteria
+# for behaving the way Cowork behaves.
+#
+# Both shapes are now runnable, which is better than picking one. `fanout` measures the
+# workflow as written; `serial` measures it as Cowork executes it. The gap between them is a
+# result rather than an embarrassment.
+SERIAL_TOOLS = ORCHESTRATOR_TOOLS + LEG_TOOLS
 
 
 @dataclass

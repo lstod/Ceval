@@ -1,7 +1,7 @@
 # Ceval
 
 An evaluation harness for a Cowork workflow. The workflow under test is
-[BizData](../BizData) — a monthly delivery review that reads a consultancy's engagement data
+BizData — a monthly delivery review that reads a consultancy's engagement data
 through six MCP tools, decides which engagements deserve a closer look, and produces an
 `.xlsx` workbook and a `.pptx` deck.
 
@@ -9,8 +9,9 @@ The harness answers one question: **when the workflow changes, does the output g
 where?**
 
 ```bash
-scripts/sweep.py --mode triage --variants baseline regression   # the headline, ~$4.50
+scripts/sweep.py --mode triage --variants baseline regression   # the headline, $1.49
 scripts/score.py --report                                       # table + chart
+scripts/sweep.py --mode deep --shape serial --seeds 9001        # Cowork's actual shape
 ```
 
 ---
@@ -121,9 +122,23 @@ Cowork is not scriptable, so the harness reconstructs what Cowork gives the agen
 | Skills as system prompt | The three `SKILL.md` files, concatenated verbatim | `eval/skills.py` |
 | MCP tools over HTTP | The same six tools, in-process | `eval/bridge.py` |
 | Code execution | Subprocess calls to BizData's own bundled scripts | `eval/sandbox.py` |
-| Subagents | One isolated conversation per engagement | `eval/runner.py` |
+| Subagents | `--shape fanout`: one isolated conversation per engagement | `eval/runner.py` |
+| …or the absence of them | `--shape serial`: all six tools flat, no fan-out | `eval/runner.py` |
 
-Two choices in there matter more than the rest.
+**The reconstruction is a claim, so it was checked against a real Cowork run — and it was
+wrong.** BizData logged actual Cowork against this same plugin and connector: the Skill
+instructs one subagent per engagement, and Cowork made every detail call itself, serially,
+organised tool-major. "The instruction did not take." Ceval had *enforced* the fan-out by
+withholding the detail tools, and its rubric scored the absence of legs as a failure — so a
+faithful Cowork run fed through this harness would have failed twice.
+
+Both shapes now run. The interesting part is that `serial` reproduced Cowork exactly: twelve
+burns, then twelve financials, one tool switch, same axis, different model and runtime. Which
+means the fan-out instruction does not survive a flat tool surface, and Ceval's earlier fan-out
+was an artifact of withholding tools rather than evidence the instruction worked.
+Full account: [`docs/evidence/cowork-fidelity.md`](docs/evidence/cowork-fidelity.md).
+
+Two more choices matter more than the rest.
 
 **BizData is imported, never copied.** `eval/bizdata.py` puts `BIZDATA_ROOT` on `sys.path` and
 imports the real server package, the real `check_pack`, the real `anchors_for`. The tool
@@ -165,6 +180,12 @@ version did exactly that.
 grounded in something a tool returned, or is it a story? Is a low-confidence projection
 carrying its reason? Are there adjectives on the numbers? Twelve criteria in three batched
 calls, structured output forced through a tool schema, roughly $0.19 per run.
+
+Judge calls run through the same provider seam as everything else. **In practice they ran on
+the Anthropic API, not Bedrock** — the AWS account is under an account-level hold, so
+`BedrockProvider` is written and wired but has never completed a successful call. Anything
+claiming this harness judges "via Bedrock" would be overstating it; what is true is that the
+provider is a flag, and the judge is provider-agnostic.
 
 ### Validating the judge
 
@@ -293,7 +314,8 @@ usage recorded on each run rather than an estimate written by hand.
 | the Haiku gate | 3 | $0.99 |
 | reference runs — no model | 15 | $0.00 |
 | tier one — every run, all 555 scores | — | $0.00 |
-| **sweeps total** | **54** | **$9.76** |
+| serial shape, one run | 1 | $1.12 |
+| **sweeps total** | **55** | **$10.88** |
 | judge validation, three rounds | — | ~$2.34 |
 
 The whole project, including the discarded runs from before the model was added to the run
@@ -326,7 +348,8 @@ docs/        evidence/, in-a-client-environment.md, recording-script.md
 Three scripts are gates rather than features, and they run before anything that costs money:
 `check_bridge.py` (32 assertions — BizData imports, tool schemas, provider reachability),
 `check_sandbox.py` (26 — drives the entire process with no model), and `check_sweeps.py`
-(9 — the two sweeps cannot drift, the regression variant differs in exactly one file).
+(13 — the two sweeps cannot drift, the two shapes differ in exactly the ways claimed, the
+regression variant differs in exactly one file).
 
 ### The provider seam
 
@@ -340,6 +363,13 @@ Rather than stall, the harness grew a provider interface with two implementation
 the code writes Anthropic-style messages and knows nothing about either API. Switching is one
 flag. This was a workaround for a blocked account and turned out to be the right shape
 anyway — a client's harness should not be welded to one vendor's inference endpoint.
+
+**Every number in this README was produced through the Anthropic provider.** `BedrockProvider`
+translates to and from the Converse API and is exercised by `check_bridge.py` up to the point
+the account rejects it, but no run in `runs/` came through it. It is untested code, and the
+first thing to verify if the hold is ever lifted. One known divergence is already recorded: the
+Anthropic SDK does not accept `temperature`, so the two providers do not run at identical
+settings even when pointed at the same model.
 
 ## Setup
 
