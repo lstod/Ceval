@@ -1,0 +1,39 @@
+{
+  "seed": 9007,
+  "variant": "baseline",
+  "mode": "triage",
+  "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  "provider": "anthropic",
+  "turns": 4,
+  "stopped": "triage: union declared",
+  "final_text": "Critical data quality issue identified: the week of 2026-08-10 has only 16.7% coverage - this is a filing artifact. Now I'll identify the six trigger lists for engagements to examine in detail.\n\n**Analyzing the 18 engagements against the six triggers:**\n\n**A. burn_pct > 70:**\n- 1 (110.1%), 8 (79.4%), 9 (117.4%), 13 (107.2%), 28 (75.9%), 29 (90.4%)\n\n**B. health_band is not \"green\":**\n- 1 (amber), 9 (amber), 13 (amber), 14 (amber), 22 (amber)\n\n**C. person_concentration_pct > 70:**\n- 18 (80.9%), 25 (85.1%)\n\n**D. end_date on or before period_end (2026-08-31):**\n- 12 (2026-08-21)\n\n**E. days_since_last_entry >= 14:**\n- 18 (24 days)\n\n**F. margin_pct < 15:**\n- 22 (-17.6%)\n\n**Union of A, B, C, D, E, F:** 1, 8, 9, 12, 13, 14, 18, 22, 25, 28, 29\n\nThat's 11 engagements to examine. I'll fan out the detail calls now.",
+  "declared_union": [
+    1,
+    8,
+    9,
+    12,
+    13,
+    14,
+    18,
+    22,
+    25,
+    28,
+    29
+  ],
+  "elapsed_s": 25.1,
+  "overridden_skills": [],
+  "usage": {
+    "input_tokens": 22671,
+    "output_tokens": 964,
+    "cache_read_tokens": 58128,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.099911,
+  "leg_count": 0
+}

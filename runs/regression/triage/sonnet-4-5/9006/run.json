@@ -1,0 +1,39 @@
+{
+  "seed": 9006,
+  "variant": "regression",
+  "mode": "triage",
+  "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  "provider": "anthropic",
+  "turns": 3,
+  "stopped": "triage: union declared",
+  "final_text": "Good. I have the portfolio (18 active engagements) and the time summary. I can see there's a **firm-wide gap** in the week of 2026-08-10, with only 16.7% coverage. This will need to be reported.\n\nNow I'll identify which engagements to examine based on the five triggers:\n\n**A - burn_pct > 70:**\n- 4 (84.9%), 9 (73.5%), 15 (94.6%), 16 (129.3%), 19 (70.3%), 21 (105.3%), 30 (141.6%)\n\n**B - health_band is not \"green\":**\n- 6 (amber), 16 (amber), 21 (amber), 30 (amber)\n\n**C - end_date on or before 2026-08-31:**\n- 4 (2026-08-21)\n\n**D - days_since_last_entry >= 14:**\n- 20 (24 days)\n\n**E - margin_pct < 15:**\n- 6 (-17.6%)\n\n**Union of A, B, C, D, E:** {4, 6, 9, 15, 16, 19, 20, 21, 30}\n\nNow I'll fan out the detail calls to subagents for these 9 engagements:",
+  "declared_union": [
+    4,
+    6,
+    9,
+    15,
+    16,
+    19,
+    20,
+    21,
+    30
+  ],
+  "elapsed_s": 21.4,
+  "overridden_skills": [
+    "assemble-delivery-pack"
+  ],
+  "usage": {
+    "input_tokens": 15746,
+    "output_tokens": 887,
+    "cache_read_tokens": 43497,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.073592,
+  "leg_count": 0
+}

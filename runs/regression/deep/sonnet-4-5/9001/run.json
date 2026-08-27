@@ -1,0 +1,40 @@
+{
+  "seed": 9001,
+  "variant": "regression",
+  "mode": "deep",
+  "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  "provider": "anthropic",
+  "turns": 13,
+  "stopped": "model ended its turn",
+  "final_text": "Perfect! The pack has been successfully published to the archive. Now let me provide you with a comprehensive summary of what I found.\n\n---\n\n## August 2026 Delivery Review - Complete\n\n### Published Successfully\n\n**Archive Location:** `runs/delivery-review-2026-08-run-001`\n- `engagement-book-2026-08.xlsx` (22,215 bytes)\n- `delivery-review-2026-08.pptx` (48,455 bytes)\n- Full tool-call log and ledger archived\n\n**Run ID:** `delivery-review-2026-08-run-001`\n\n---\n\n### Portfolio Summary\n\n- **18 active engagements** across 8 clients\n- **Total hours to date:** 23,970 hours (57.0% burn against 42,030 ceiling)\n- **Blended margin:** 56.5% (down 2.1% from prior month)\n- **Total hours this period:** 2,890 hours\n- **Health distribution:** 14 green, 4 amber, 0 red\n\n---\n\n### Critical Data Quality Issue\n\n**Reporting Gap Identified:** Week of August 10-16, 2026\n- Only **16.7% of active engagements reported** (3 of 18)\n- This is a **filing artifact** - timesheets are incomplete for this week\n- All projections and run rates exclude this week\n- This gap is documented on the Data Quality tab\n\n---\n\n### 7 Engagements Flagged for Review\n\n#### 5 RED FLAGS (Immediate Action Required)\n\n1. **Engagement 11 - Inventory Assessment** (Pentland Insurance)\n   - **125.3% burn** with 61% of contract remaining\n   - Projected 227.9% overrun (high confidence)\n   - Already 248 hours over 980-hour ceiling\n   - **Action:** Immediate scope review and change request required\n\n2. **Engagement 30 - Fleet Telemetry Migration** (Fernhollow Utilities)\n   - **128.8% burn** with 58% of contract remaining\n   - Projected 240.6% overrun (high confidence)\n   - Already 403 hours over 1,400-hour ceiling\n   - **Action:** Urgent escalation - projecting 3,369 hour total overrun\n\n3. **Engagement 25 - Supply Chain Implementation** (Fernhollow Utilities)\n   - **113.1% burn** with 44% of contract remaining\n   - Already 102 hours over 780-hour ceiling\n   - Low confidence projection due to 17.5% late filing\n   - **Action:** Immediate scope conversation required\n\n4. **Engagement 26 - Contact Centre Discovery** (Oakhaven Retail)\n   - Projected 17.1% overrun (high confidence)\n   - 55% burn but run rate projects 3,396 vs 2,900 hour ceiling\n   - **Action:** Initiate scope review for projected 496 hour overrun\n\n5. **Engagement 10 - Fleet Telemetry Remediation** (Dunmarch Maritime)\n   - **No time logged for 24 days** (last entry Aug 7)\n   - Engagement status still \"active\"\n   - **Action:** Confirm status with delivery lead immediately\n\n#### 2 NEEDS REVIEW (Attention Required)\n\n6. **Engagement 12 - Warehouse Automation Discovery** (Fernhollow Utilities)\n   - **Contradictory signals:** -17.6% margin while burn is only 65.2%\n   - Cost (169,539) exceeds ceiling amount (144,108) but hours within limit\n   - Fixed-fee pricing issue: cost per hour exceeds revenue per hour\n   - **Action:** Review cost structure and pricing model\n\n7. **Engagement 29 - Regulatory Reporting Remediation** (Merrivale Media)\n   - **85.1% person concentration** on largest engagement (\u00a31.87M)\n   - Only 2 people have logged time\n   - Engagement otherwise healthy (100.0 health score, green band)\n   - **For awareness only** - concentration is a continuity risk flag, not a decision point\n\n---\n\n### Key Findings by Client\n\n**Fernhollow Utilities Collective** (Highest concern)\n- 3 engagements, 2 RED flags (25, 30), 1 NEEDS REVIEW (12)\n- 97.7% burn across portfolio\n- 40.7% margin (below firm average)\n\n**Pentland Insurance Corporation**\n- 4 engagements, 1 RED flag (11)\n- Engagement 11 severely over budget despite recent start (March 2026)\n\n**Dunmarch Maritime Group**\n- 1 RED flag (10) - reporting gap concern\n\n**Oakhaven Retail Group**\n- 1 RED flag (26) - projected overrun\n\n---\n\n### Data Quality Notes\n\n- **5.2% late entries** (154 of 2,979 entries) - within acceptable range\n- **2 null billable values** - minor data quality issue\n- **1 suspected duplicate** - needs review\n- **Week of Aug 10-16:** Coverage too low to measure delivery\n\n---\n\n### Next Steps\n\n1. **Immediate:** Address the 5 RED flags with engagement leads\n2. **Review:** Investigate contradictory signals on Engagement 12\n3. **Monitor:** Track concentration risk on Engagement 29\n4. **Data:** Follow up on late timesheet filing, particularly for Engagement 25\n\nThe full engagement book workbook contains detailed burn trajectories, weekly time breakdowns, and financial analysis. The deck presents the portfolio summary, margin by client, and dedicated slides for each RED engagement with recommended actions.",
+  "declared_union": [
+    10,
+    11,
+    12,
+    17,
+    20,
+    25,
+    26,
+    27,
+    28,
+    30
+  ],
+  "elapsed_s": 116.1,
+  "overridden_skills": [
+    "assemble-delivery-pack"
+  ],
+  "usage": {
+    "input_tokens": 246015,
+    "output_tokens": 4723,
+    "cache_read_tokens": 173988,
+    "cache_write_tokens": 14499
+  },
+  "leg_usage": {
+    "input_tokens": 39232,
+    "output_tokens": 2070,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.96504,
+  "leg_count": 10
+}

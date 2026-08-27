@@ -1,0 +1,42 @@
+{
+  "seed": 9011,
+  "variant": "baseline",
+  "mode": "triage",
+  "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  "provider": "anthropic",
+  "turns": 4,
+  "stopped": "triage: union declared",
+  "final_text": "Critical finding: The week of 2026-08-10 has only 16.7% coverage - this is a filing artifact. I'll note this before continuing.\n\nNow let me apply the six triggers to determine which engagements to examine in detail:\n\n**A - burn_pct > 70:**\n- 1 (Digital Channels: 117.9%)\n- 3 (Asset Register: 82.8%)\n- 6 (Credit Risk Remediation: 97.3%)\n- 8 (Warehouse Automation Discovery: 79.4%)\n- 18 (Warehouse Automation Implementation: 121.4%)\n- 24 (Claims Modernisation: 71.4%)\n- 30 (Credit Risk Assessment: 114.7%)\n\n**B - health_band is not \"green\":**\n- 1 (amber)\n- 2 (amber)\n- 9 (amber)\n- 12 (amber)\n- 18 (amber)\n- 23 (amber)\n- 30 (amber)\n\n**C - person_concentration_pct > 70:**\n- 2 (94.8%)\n- 3 (82.1%)\n- 8 (73.2%)\n- 19 (85.3%)\n- 24 (85.3%)\n- 26 (86.1%)\n\n**D - end_date on or before period_end (2026-08-31):**\n- 6 (ended 2026-08-21)\n\n**E - days_since_last_entry >= 14:**\n- 25 (24 days)\n\n**F - margin_pct < 15:**\n- 2 (-17.6%)\n\n**Union of A, B, C, D, E, F:**\nEngagement IDs: 1, 2, 3, 6, 8, 9, 12, 18, 19, 23, 24, 25, 26, 30\n\nNow I'll fan out the detail calls using spawn_legs:",
+  "declared_union": [
+    1,
+    2,
+    3,
+    6,
+    8,
+    9,
+    12,
+    18,
+    19,
+    23,
+    24,
+    25,
+    26,
+    30
+  ],
+  "elapsed_s": 23.6,
+  "overridden_skills": [],
+  "usage": {
+    "input_tokens": 22303,
+    "output_tokens": 1099,
+    "cache_read_tokens": 58128,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.100832,
+  "leg_count": 0
+}

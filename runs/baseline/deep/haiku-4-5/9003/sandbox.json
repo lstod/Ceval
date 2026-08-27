@@ -1,0 +1,106 @@
+{
+  "uploads": [
+    {
+      "filename": "engagement-book-2026-08.xlsx",
+      "ok": true,
+      "key": "runs/delivery-review-2026-08/engagement-book-2026-08.xlsx",
+      "bytes": 22259
+    },
+    {
+      "filename": "delivery-review-2026-08.pptx",
+      "ok": true,
+      "key": "runs/delivery-review-2026-08/delivery-review-2026-08.pptx",
+      "bytes": 48795
+    }
+  ],
+  "declared_union": [
+    1,
+    4,
+    12,
+    14,
+    18,
+    22
+  ],
+  "declared_run_id": "delivery-review-2026-08",
+  "classifier_rows": [
+    {
+      "engagement_id": 1,
+      "flag": "RED",
+      "triggers": "burn above 90% with duration remaining; overrun, projection not trustworthy",
+      "situation": "Burn is 140.0% of a 540.0 hour ceiling with 180 of 346 contract days remaining. Projected overrun is 192.4% at low projection confidence: 12.4% of the period's entries were filed after the period closed.",
+      "cause": "",
+      "recommended_action": "",
+      "decision_owner": "engagement lead"
+    },
+    {
+      "engagement_id": 4,
+      "flag": "NEEDS REVIEW",
+      "triggers": "concentration above median fee",
+      "situation": "One person is 85.3% of hours on an engagement of 857,850, above the median fee. 2 people have logged time.",
+      "cause": "",
+      "recommended_action": "None. This trigger is a reason to look, not a decision to take.",
+      "decision_owner": "engagement lead"
+    },
+    {
+      "engagement_id": 12,
+      "flag": "RED",
+      "triggers": "no time logged for 14 days",
+      "situation": "No time has been logged for 25 days and the engagement is still active. Absent data is not evidence of completion.",
+      "cause": "",
+      "recommended_action": "",
+      "decision_owner": "engagement lead"
+    },
+    {
+      "engagement_id": 14,
+      "flag": "RED",
+      "triggers": "projected overrun, high confidence",
+      "situation": "Projected overrun is 13.2% against a ceiling of 1,300.0 hours, at high projection confidence.",
+      "cause": "",
+      "recommended_action": "",
+      "decision_owner": "engagement lead"
+    },
+    {
+      "engagement_id": 18,
+      "flag": "NEEDS REVIEW",
+      "triggers": "fixed fee below the margin floor; margin failing, burn healthy",
+      "situation": "Fixed-fee engagement at -17.6% margin, against a floor of 15%. Margin is -17.6% while burn is 65.0% of the 4,670.0 hour ceiling. The two figures disagree and the data does not say which is the operative one.",
+      "cause": "",
+      "recommended_action": "",
+      "decision_owner": "engagement lead"
+    },
+    {
+      "engagement_id": 22,
+      "flag": "RED",
+      "triggers": "projected overrun, high confidence; burn above 90% with duration remaining",
+      "situation": "Projected overrun is 223.0% against a ceiling of 540.0 hours, at high projection confidence. Burn is 139.5% of a 540.0 hour ceiling with 284 of 550 contract days remaining.",
+      "cause": "",
+      "recommended_action": "",
+      "decision_owner": "engagement lead"
+    }
+  ],
+  "script_runs": [
+    {
+      "script": "classify.py",
+      "returncode": 0,
+      "stdout": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp0hj2app5/pack.json: 6 exception(s) \u2014 4 RED, 2 NEEDS REVIEW. cause and recommended_action are left for the agent.\n",
+      "stderr": ""
+    },
+    {
+      "script": "build_workbook.py",
+      "returncode": 0,
+      "stdout": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp0hj2app5/engagement-book-2026-08.xlsx: 18 engagements, 76 time detail rows, 6 exception(s), 1 week(s) below the coverage floor\n",
+      "stderr": ""
+    },
+    {
+      "script": "build_deck.py",
+      "returncode": 0,
+      "stdout": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp0hj2app5/delivery-review-2026-08.pptx: 8 slides, 6 engagement(s) at risk, 11 client(s) charted, 4 flagged RED over 3 slide(s)\n",
+      "stderr": ""
+    }
+  ],
+  "artifacts": {
+    "pack": "pack.json",
+    "workbook": "engagement-book-2026-08.xlsx",
+    "deck": "delivery-review-2026-08.pptx"
+  }
+}

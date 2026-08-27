@@ -1,0 +1,42 @@
+{
+  "seed": 9002,
+  "variant": "baseline",
+  "mode": "deep",
+  "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "provider": "anthropic",
+  "turns": 13,
+  "stopped": "model ended its turn",
+  "final_text": "Perfect! The pack is complete and published. Here's what I found:\n\n## **August 2026 Delivery Review**\n\n### **Portfolio Summary**\n- **18 active engagements** across 10 clients\n- **Portfolio burn:** 55.5% of 40,710 total ceiling hours\n- **Blended margin:** 66.8% (down 2.3% from prior month)\n- **Hours to date:** 22,595 hours (+2,524 vs prior month)\n- **Engagements:** 10 green, 8 amber\n\n### **Critical Data Note**\nThe week of 2026-08-10 to 2026-08-16 has only 16.7% reporting coverage (below the 60% floor) and is a **filing artifact**. Delivery for that week cannot be reliably measured and is excluded from all projections and run rates.\n\n### **11 Exceptions Flagged**\n\n**7 RED Flags** (require immediate action):\n\n1. **Engagement 16** (Fernhollow Health Partners, Supply Chain Modernisation) \u2014 **48.1% projected overrun**\n   - Already 139.9% burned, contract ends 2026-09-28 (28 days)\n   - Engagement is overrunning significantly with limited time to recover\n\n2. **Engagement 22** (Kesterly Municipal Trust, Regulatory Reporting Modernisation) \u2014 **110.6% projected overrun** + **140.1% burn**\n   - Already 689 hours over budget with 140 days remaining\n   - Critical escalation required; scope recovery or resource redeployment needed\n\n3. **Engagement 30** (Ashcombe Health Trust, Fleet Telemetry Assessment) \u2014 **192.4% projected overrun** + **138.3% burn**\n   - Small engagement (720-hour ceiling) now requires ~2,100 hours\n   - Urgent verification of scope vs. original estimate needed\n\n4. **Engagement 17** (Underwood Transit Corporation, Workforce Planning Programme) \u2014 **11.1% projected overrun**\n   - Run rate accelerating 32% above baseline; 196 days remaining\n   - Monitor whether acceleration is temporary or sustained\n\n5. **Engagement 19** (Granthorpe Retail Corporation, Payments Modernisation) \u2014 **16.3% projected overrun**\n   - Run rate 62% above baseline; 196 days remaining\n   - Determine if intensity reflects scope creep or required delivery acceleration\n\n6. **Engagement 25** (Pentland Insurance Trust, Member Portal Assessment) \u2014 **10.6% projected overrun**\n   - Run rate 34.2% above baseline; 271 days remaining\n   - If sustained, requires timeline/scope adjustment\n\n7. **Engagement 4** (Quarrymoor Logistics Collective, Customer Data Modernisation) \u2014 **No time logged for 24 days**\n   - Last entry 2026-08-07; engagement still active\n   - Requires confirmation of status and reason for filing silence\n\n**4 NEEDS REVIEW Flags** (signal present, action deferred):\n\n- **Engagement 6:** 85.1% concentration on high-value T&M engagement \u2014 continuity risk\n- **Engagement 7:** Fixed-fee engagement at -17.6% margin while burn is healthy 64.9% \u2014 pricing problem, not delivery\n- **Engagement 18:** 71% concentration on completed engagement (ended 2026-08-21)\n- **Engagement 29:** 27.2% projected overrun at low confidence due to 19.3% of entries filed late \u2014 unreliable signal\n\n### **The Larger Picture**\nFour engagements are significantly over budget with varying amounts of time remaining. Three are on acceleration trajectories requiring immediate client conversations. One engagement has gone dark on timesheets. The firm is at healthy margin (66.8%) but heading downward, driven by overrunning engagements pushing costs up faster than billable hours.\n\n### **Archived Files**\n- **Workbook:** `runs/delivery-review-2026-08/engagement-book-2026-08.xlsx` (23.2 KB)\n- **Deck:** `runs/delivery-review-2026-08/delivery-review-2026-08.pptx` (48.7 KB)\n- **Archive prefix:** `runs/delivery-review-2026-08/`\n\nBoth files are ready. Save them to your Drive folder with the run id in the filename:\n- `engagement-book-2026-08-delivery-review-2026-08.xlsx`\n- `delivery-review-2026-08-delivery-review-2026-08.pptx`",
+  "declared_union": [
+    4,
+    6,
+    7,
+    12,
+    16,
+    17,
+    18,
+    19,
+    21,
+    22,
+    25,
+    26,
+    29,
+    30
+  ],
+  "elapsed_s": 58.3,
+  "overridden_skills": [],
+  "usage": {
+    "input_tokens": 275973,
+    "output_tokens": 5177,
+    "cache_read_tokens": 188916,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 54597,
+    "output_tokens": 2786,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.389277,
+  "leg_count": 14
+}

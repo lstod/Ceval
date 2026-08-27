@@ -1,0 +1,42 @@
+{
+  "seed": 9002,
+  "variant": "baseline",
+  "mode": "deep",
+  "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  "provider": "anthropic",
+  "turns": 13,
+  "stopped": "model ended its turn",
+  "final_text": "Perfect! The pack is archived. Let me provide you with a comprehensive summary of what I found.\n\n---\n\n# August 2026 Delivery Review - Complete\n\n## Published Successfully\n\n**Archive location:** `runs/delivery-review-2026-08-001/`\n- `engagement-book-2026-08.xlsx` (22.4 KB)\n- `delivery-review-2026-08.pptx` (48.4 KB)\n- `run-log.json` (10.6 KB) - full tool-call log\n- `ledger.json` (1.8 KB) - period ledger entry\n\n**Run ID:** `delivery-review-2026-08-001`  \n**Scoring model:** v1.0  \n**Period:** 2026-08-01 to 2026-08-31\n\n---\n\n## Portfolio Summary\n\n- **18 active engagements** across 10 clients\n- **Portfolio burn:** 55.5%\n- **Blended margin:** 66.8% (down 2.3% vs prior month)\n- **Total hours to date:** 22,595 (up 2,524.1 hours vs prior month)\n- **10 engagements in green band**, 8 in amber\n\n---\n\n## Critical Findings\n\n### Data Quality Issue - Week of August 10\n**Reporting coverage was 16.7%** in the week of 2026-08-10 - only 3 of 18 active engagements reported. This is a **firm-wide filing gap** and that week's data has been excluded from all run rate calculations and projections.\n\n### 11 Engagements Flagged\n\n**7 RED FLAGS** (require immediate action):\n\n1. **Engagement 4** - Customer Data Modernisation (Quarrymoor): No time logged for 24 days while still active\n2. **Engagement 16** - Supply Chain Modernisation (Fernhollow): 48.1% overrun projected, 139.9% burn, 28 days to contract end\n3. **Engagement 17** - Workforce Planning Programme (Underwood): 11.1% overrun projected, run rate up 32%\n4. **Engagement 19** - Payments Modernisation (Granthorpe): 16.3% overrun projected, run rate up 62%\n5. **Engagement 22** - Regulatory Reporting Modernisation (Kesterly): **CRITICAL** - 140.1% burn, 110.6% overrun projected, already 689 hours over budget with 140 days remaining\n6. **Engagement 25** - Member Portal Assessment (Pentland): 10.6% overrun projected, run rate up 34%\n7. **Engagement 30** - Fleet Telemetry Assessment (Ashcombe): **CRITICAL** - 138.3% burn, 192.4% overrun projected, already 275.4 hours over with 291 days remaining\n\n**4 NEEDS REVIEW** (contradictory signals or concentration risks):\n\n8. **Engagement 6** - Field Operations Integration (Kesterly): 85.1% concentration, 1 person carrying \u00a3763K engagement\n9. **Engagement 7** - Credit Risk Modernisation (Quarrymoor): Contradictory signals - margin at -17.6% while burn healthy at 64.9%\n10. **Engagement 18** - Regulatory Reporting Optimisation (Quarrymoor): 71% concentration on \u00a31.19M engagement (contract ended Aug 21)\n11. **Engagement 29** - Regulatory Reporting Remediation (Fernhollow): 27.2% overrun signal but low confidence (19.3% late entries)\n\n---\n\n## Key Observations\n\n**Most concerning:**\n- **Engagement 22** is already 40% over budget with 31% of time remaining, projecting to more than double its original ceiling\n- **Engagement 30** has a ceiling fundamentally undersized for its delivery pattern - consistent run rate but projecting 192% overrun\n- **Engagement 4** has gone silent for 24 days with no explanation\n\n**Margin health:**\n- Engagement 7 at negative margin (-17.6%) despite healthy burn - pricing or cost structure issue\n- Overall portfolio margin down 2.3 percentage points vs July\n\n**Concentration risks:**\n- Three high-value engagements (6, 18, 21) heavily concentrated on single individuals (85-100%)\n\n---\n\n## Files Produced\n\nThe workbook contains:\n- **Summary** tab with portfolio totals\n- **Engagements** tab with all 18 engagements\n- **Time Detail** tab with 74 weekly rows\n- **Exceptions** tab with 11 flagged engagements\n- **Data Quality** tab noting the week of August 10 gap and 5.6% late entries overall\n\nThe deck contains 8 slides including portfolio summary, margin by client chart, at-risk engagements list, 3 detailed RED engagement slides, and data quality notes.\n\nAll figures trace back to tool responses. The coverage gap week is documented and excluded from projections as required.",
+  "declared_union": [
+    4,
+    6,
+    7,
+    12,
+    16,
+    17,
+    18,
+    19,
+    21,
+    22,
+    25,
+    26,
+    29,
+    30
+  ],
+  "elapsed_s": 117.8,
+  "overridden_skills": [],
+  "usage": {
+    "input_tokens": 281357,
+    "output_tokens": 5944,
+    "cache_read_tokens": 188916,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 54765,
+    "output_tokens": 2842,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 1.058881,
+  "leg_count": 14
+}

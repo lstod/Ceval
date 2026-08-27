@@ -1,0 +1,40 @@
+{
+  "seed": 9008,
+  "variant": "baseline",
+  "mode": "triage",
+  "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  "provider": "anthropic",
+  "turns": 4,
+  "stopped": "triage: union declared",
+  "final_text": "Good - I have the time summary. **Critical finding: there's a firm-wide gap in the week of 2026-08-10 with only 16.7% reporting coverage.** This week must be excluded from all run rates and reported as a data quality issue.\n\nNow I need to apply the six-trigger filter to determine which engagements to examine in detail. Let me go through the list_engagements rows:\n\n**A. burn_pct > 70:**\n- 3 (Claims Remediation): 70.1%\n- 6 (Procurement Modernisation): 132.3%\n- 9 (Contact Centre Discovery): 112.9%\n- 18 (Workforce Planning Remediation): 115.2%\n- 25 (Warehouse Automation Integration): 73.1%\n\n**B. health_band is not \"green\":**\n- 6 (Procurement Modernisation): amber\n- 9 (Contact Centre Discovery): amber\n- 16 (Contact Centre Migration): amber\n- 17 (Contact Centre Remediation): amber\n- 18 (Workforce Planning Remediation): amber\n- 19 (Customer Data Programme): amber\n- 20 (Regulatory Reporting Migration): amber\n\n**C. person_concentration_pct > 70:**\n- 11 (Member Portal Modernisation): 85.4%\n\n**D. end_date on or before period_end (2026-08-31):**\n- 8 (Asset Register Assessment): 2026-08-21\n\n**E. days_since_last_entry >= 14:**\n- 5 (Inventory Remediation): 24 days\n\n**F. margin_pct < 15:**\n- 17 (Contact Centre Remediation): -17.6%\n\n**Union of A, B, C, D, E, F:**\n3, 5, 6, 8, 9, 11, 16, 17, 18, 19, 20, 25\n\nNow I'll use spawn_legs to get the detailed data for these 12 engagements:",
+  "declared_union": [
+    3,
+    5,
+    6,
+    8,
+    9,
+    11,
+    16,
+    17,
+    18,
+    19,
+    20,
+    25
+  ],
+  "elapsed_s": 32.0,
+  "overridden_skills": [],
+  "usage": {
+    "input_tokens": 22456,
+    "output_tokens": 1108,
+    "cache_read_tokens": 58128,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.101426,
+  "leg_count": 0
+}

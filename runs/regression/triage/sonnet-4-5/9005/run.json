@@ -1,0 +1,37 @@
+{
+  "seed": 9005,
+  "variant": "regression",
+  "mode": "triage",
+  "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  "provider": "anthropic",
+  "turns": 4,
+  "stopped": "triage: union declared",
+  "final_text": "Excellent. I have the time data. Now I need to apply the coverage rule and identify which engagements to examine based on the five triggers (A through E).\n\n**Coverage Check:** Week of 2026-08-10 shows only 16.7% coverage - this is a **filing artifact** and must be reported as a data quality issue.\n\nNow let me identify the trigger sets:\n\n**A - burn_pct > 70:**\n- Engagement 14: 145.7%\n- Engagement 28: 126.5%\n- Engagement 9: 106.3%\n- Engagement 27: 97.4%\n- Engagement 23: 76.2%\n\n**B - health_band is not \"green\":**\n- Engagement 2: amber\n- Engagement 9: amber\n- Engagement 13: amber\n- Engagement 14: amber\n- Engagement 28: amber\n\n**C - end_date on or before period_end (2026-08-31):**\n- Engagement 27: end_date 2026-08-21\n\n**D - days_since_last_entry >= 14:**\n- Engagement 9: 24 days\n\n**E - margin_pct < 15:**\n- Engagement 2: -17.6%\n\n**Union of A, B, C, D, E:**\nEngagements to examine: 2, 9, 13, 14, 23, 27, 28\n\nNow I'll use spawn_legs to get the detail for all these engagements in parallel:",
+  "declared_union": [
+    2,
+    9,
+    13,
+    14,
+    23,
+    27,
+    28
+  ],
+  "elapsed_s": 21.8,
+  "overridden_skills": [
+    "assemble-delivery-pack"
+  ],
+  "usage": {
+    "input_tokens": 22779,
+    "output_tokens": 969,
+    "cache_read_tokens": 57996,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.100271,
+  "leg_count": 0
+}

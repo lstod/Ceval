@@ -1,0 +1,106 @@
+{
+  "declared_union": [
+    1,
+    8,
+    9,
+    12,
+    13,
+    14,
+    18,
+    22,
+    25,
+    28,
+    29
+  ],
+  "declared_run_id": "reference-9007",
+  "classifier_rows": [
+    {
+      "engagement_id": 1,
+      "flag": "RED",
+      "triggers": "burn above 90% with duration remaining; overrun, projection not trustworthy",
+      "situation": "Burn is 110.1% of a 760.0 hour ceiling with 269 of 499 contract days remaining. Projected overrun is 198.7% at low projection confidence: 10.9% of the period's entries were filed after the period closed.",
+      "cause": "",
+      "recommended_action": "",
+      "decision_owner": "engagement lead"
+    },
+    {
+      "engagement_id": 9,
+      "flag": "RED",
+      "triggers": "projected overrun, high confidence; burn above 90% with duration remaining",
+      "situation": "Projected overrun is 113.9% against a ceiling of 2,120.0 hours, at high projection confidence. Burn is 117.4% of a 2,120.0 hour ceiling with 184 of 490 contract days remaining.",
+      "cause": "",
+      "recommended_action": "",
+      "decision_owner": "engagement lead"
+    },
+    {
+      "engagement_id": 13,
+      "flag": "RED",
+      "triggers": "projected overrun, high confidence; burn above 90% with duration remaining",
+      "situation": "Projected overrun is 212.7% against a ceiling of 640.0 hours, at high projection confidence. Burn is 107.2% of a 640.0 hour ceiling with 259 of 465 contract days remaining.",
+      "cause": "",
+      "recommended_action": "",
+      "decision_owner": "engagement lead"
+    },
+    {
+      "engagement_id": 14,
+      "flag": "NEEDS REVIEW",
+      "triggers": "overrun, projection not trustworthy",
+      "situation": "Projected overrun is 25.0% at low projection confidence: 16.2% of the period's entries were filed after the period closed.",
+      "cause": "",
+      "recommended_action": "None. This trigger is a reason to look, not a decision to take.",
+      "decision_owner": "engagement lead"
+    },
+    {
+      "engagement_id": 18,
+      "flag": "RED",
+      "triggers": "no time logged for 14 days",
+      "situation": "No time has been logged for 24 days and the engagement is still active. Absent data is not evidence of completion.",
+      "cause": "",
+      "recommended_action": "",
+      "decision_owner": "engagement lead"
+    },
+    {
+      "engagement_id": 22,
+      "flag": "NEEDS REVIEW",
+      "triggers": "fixed fee below the margin floor; margin failing, burn healthy",
+      "situation": "Fixed-fee engagement at -17.6% margin, against a floor of 15%. Margin is -17.6% while burn is 65.0% of the 5,810.0 hour ceiling. The two figures disagree and the data does not say which is the operative one.",
+      "cause": "",
+      "recommended_action": "",
+      "decision_owner": "engagement lead"
+    },
+    {
+      "engagement_id": 25,
+      "flag": "NEEDS REVIEW",
+      "triggers": "concentration above median fee",
+      "situation": "One person is 85.1% of hours on an engagement of 695,005, above the median fee. 2 people have logged time.",
+      "cause": "",
+      "recommended_action": "None. This trigger is a reason to look, not a decision to take.",
+      "decision_owner": "engagement lead"
+    }
+  ],
+  "script_runs": [
+    {
+      "script": "classify.py",
+      "returncode": 0,
+      "stdout": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmpp4nylqch/pack.json: 7 exception(s) \u2014 4 RED, 3 NEEDS REVIEW. cause and recommended_action are left for the agent.\n",
+      "stderr": ""
+    },
+    {
+      "script": "build_workbook.py",
+      "returncode": 0,
+      "stdout": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmpp4nylqch/engagement-book-2026-08.xlsx: 18 engagements, 78 time detail rows, 7 exception(s), 1 week(s) below the coverage floor\n",
+      "stderr": ""
+    },
+    {
+      "script": "build_deck.py",
+      "returncode": 0,
+      "stdout": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmpp4nylqch/delivery-review-2026-08.pptx: 8 slides, 8 engagement(s) at risk, 10 client(s) charted, 4 flagged RED over 3 slide(s)\n",
+      "stderr": ""
+    }
+  ],
+  "artifacts": {
+    "pack": "pack.json",
+    "workbook": "engagement-book-2026-08.xlsx",
+    "deck": "delivery-review-2026-08.pptx"
+  }
+}

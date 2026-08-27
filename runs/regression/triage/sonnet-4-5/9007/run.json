@@ -1,0 +1,40 @@
+{
+  "seed": 9007,
+  "variant": "regression",
+  "mode": "triage",
+  "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  "provider": "anthropic",
+  "turns": 4,
+  "stopped": "triage: union declared",
+  "final_text": "I can see there's a coverage gap in the week of 2026-08-10 (16.7% reporting). This is a filing artifact and will need to be reported. Now I need to identify which engagements to examine by applying the five trigger rules.\n\nLooking at the `list_engagements` data, let me identify the triggers:\n\n**A. burn_pct > 70:**\n- 1 (110.1%), 9 (117.4%), 13 (107.2%), 28 (75.9%), 29 (90.4%), 8 (79.4%)\n\n**B. health_band is not \"green\":**\n- 1 (amber), 9 (amber), 13 (amber), 14 (amber), 22 (amber)\n\n**C. end_date on or before 2026-08-31:**\n- 12 (2026-08-21)\n\n**D. days_since_last_entry >= 14:**\n- 18 (24 days)\n\n**E. margin_pct < 15:**\n- 22 (-17.6%)\n\n**Union of A, B, C, D, E:**\nEngagement IDs: 1, 8, 9, 12, 13, 14, 18, 22, 28, 29\n\nNow I'll spawn the detail calls for these engagements.",
+  "declared_union": [
+    1,
+    8,
+    9,
+    12,
+    13,
+    14,
+    18,
+    22,
+    28,
+    29
+  ],
+  "elapsed_s": 30.3,
+  "overridden_skills": [
+    "assemble-delivery-pack"
+  ],
+  "usage": {
+    "input_tokens": 22667,
+    "output_tokens": 928,
+    "cache_read_tokens": 57996,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.09932,
+  "leg_count": 0
+}

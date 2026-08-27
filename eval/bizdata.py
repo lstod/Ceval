@@ -1,0 +1,130 @@
+"""The seam between the two repositories.
+
+Every import of BizData in this project goes through here, so there is one place that knows
+where the checkout is and one place to look when it moves. Importing `server.app` from a
+sibling directory needs two entries on `sys.path` rather than one, because BizData's own
+scripts assume both: the repository root for `server` and `db`, and `scripts/` for the flat
+imports its harnesses use between themselves (`from generator import generate`).
+
+What this module deliberately does not do is wrap anything. `anchors_for`, `reseed`,
+`Checks`, `report`, `examine` and `BANNED_RE` are re-exported as themselves. A wrapper here
+would be a second implementation of a rule BizData already states, and two implementations
+of "which engagements should have been examined" is how a harness starts agreeing with
+itself instead of with the process.
+"""
+
+from __future__ import annotations
+
+import sys
+from typing import Any
+
+from eval.config import BIZDATA_ROOT
+
+if not (BIZDATA_ROOT / "server" / "app.py").exists():
+    raise RuntimeError(
+        f"BizData not found at {BIZDATA_ROOT}. Set BIZDATA_ROOT to the checkout, or put it "
+        f"beside Ceval as a sibling directory."
+    )
+
+for path in (BIZDATA_ROOT, BIZDATA_ROOT / "scripts"):
+    entry = str(path)
+    if entry not in sys.path:
+        sys.path.insert(0, entry)
+
+
+# Import order matters here in one respect: `server.app` reads the environment at import
+# time to decide whether authentication is on. Ceval never wants it -- the in-memory client
+# does not carry a token and there is no Cognito on a laptop -- so anything that sets
+# BIZDATA_AUTH_MODE must not leak into this process. It is not defended against here because
+# the failure is loud (every call 401s) rather than quiet.
+from mcp import Client  # noqa: E402
+
+from server import toollog  # noqa: E402
+from server.app import mcp  # noqa: E402
+from server.tools import READ_TOOLS, RUN_TOOLS, WRITE_TOOLS  # noqa: E402
+
+# BizData's own harness framework. Reused rather than rewritten: `Checks` collects every
+# assertion so a failure reports the other nine too, and `report` prints them in the format
+# the other eight check_*.py files already print.
+from check_tools import Checks, anchors_for, report, reseed  # noqa: E402
+
+# The six triggers, as BizData implements them, and the 21 banned words. `examine` is the
+# ground truth for which engagements the union should contain -- Ceval asks BizData what the
+# right answer is rather than deciding for itself.
+from check_pack import BANNED, BANNED_RE, TABS, compare_workbooks, examine  # noqa: E402
+
+__all__ = [
+    "BANNED",
+    "BANNED_RE",
+    "Checks",
+    "Client",
+    "READ_TOOLS",
+    "RUN_TOOLS",
+    "WRITE_TOOLS",
+    "anchors_for",
+    "compare_workbooks",
+    "examine",
+    "mcp",
+    "report",
+    "reseed",
+    "skill_text",
+    "toollog",
+]
+
+SKILLS = ("assemble-delivery-pack", "house-format", "scope-escalation")
+
+
+def skill_text(name: str) -> str:
+    """One Skill's SKILL.md, read from BizData at call time.
+
+    Read rather than cached so that editing a Skill and re-running the harness measures the
+    edit. That is the entire mechanism behind the A/B, and caching this would silently score
+    the previous version.
+    """
+    path = BIZDATA_ROOT / "plugin" / "skills" / name / "SKILL.md"
+    if not path.exists():
+        raise FileNotFoundError(f"no SKILL.md at {path}")
+    return path.read_text()
+
+
+def self_check_text() -> str:
+    """The 24-question checklist house-format bundles.
+
+    It goes in the system prompt because a real Cowork run can read it -- it ships inside the
+    plugin as an asset. Leaving it out would make the harness easier to pass than the thing
+    it is modelling.
+    """
+    path = BIZDATA_ROOT / "plugin" / "skills" / "house-format" / "assets" / "self-check.md"
+    return path.read_text()
+
+
+def script_path(skill: str, script: str) -> Any:
+    """One of the three bundled scripts, by the skill that owns it."""
+    path = BIZDATA_ROOT / "plugin" / "skills" / skill / "scripts" / script
+    if not path.exists():
+        raise FileNotFoundError(f"no {script} at {path}")
+    return path
+
+
+_builder = None
+
+
+def builder() -> Any:
+    """`build_workbook.py` as a module, for the column names it already defines.
+
+    Forty column names restated here would be forty chances to fall out of step with the
+    builder, and the rubric would then be scoring a layout the builder does not produce.
+    Loading the script as a module is safe -- its `main()` is behind the usual guard -- and
+    it means `ENGAGEMENT_COLUMNS`, `BURN_COLUMNS` and `FINANCIAL_COLUMNS` have exactly one
+    definition in the world.
+    """
+    global _builder
+    if _builder is None:
+        import importlib.util
+
+        path = script_path("assemble-delivery-pack", "build_workbook.py")
+        spec = importlib.util.spec_from_file_location("bizdata_build_workbook", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _builder = module
+    return _builder

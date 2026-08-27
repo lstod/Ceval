@@ -1,0 +1,40 @@
+{
+  "seed": 9008,
+  "variant": "reference",
+  "mode": "deep",
+  "model": "none (deterministic)",
+  "provider": "none",
+  "turns": 0,
+  "stopped": "reference run completed",
+  "final_text": "Reference run for seed 9008. Examined 12 of 18 engagements: [3, 5, 6, 8, 9, 11, 16, 17, 18, 19, 20, 25]. 8 exception row(s).",
+  "declared_union": [
+    3,
+    5,
+    6,
+    8,
+    9,
+    11,
+    16,
+    17,
+    18,
+    19,
+    20,
+    25
+  ],
+  "elapsed_s": 0.0,
+  "overridden_skills": [],
+  "usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.0,
+  "leg_count": 0
+}

@@ -1,0 +1,111 @@
+Step 0 -- Bedrock is entitled and still refuses every call
+Captured 2026-08-26, account 142940389238, profile bizdata, SSO AdministratorAccess.
+
+This is the first thing that broke, it broke before a line of the harness existed, and it is
+the most transferable finding in the repository: the API that reports whether you can use a
+model does not report whether you can use a model.
+
+
+================================================================================
+1. WHAT THE ENTITLEMENT API SAYS
+================================================================================
+
+    $ aws bedrock get-foundation-model-availability \
+        --region us-west-2 --model-id anthropic.claude-haiku-4-5-20251001-v1:0
+
+    {
+        "modelId": "anthropic.claude-haiku-4-5-20251001-v1",
+        "agreementAvailability": { "status": "NOT_AVAILABLE" },
+        "authorizationStatus": "AUTHORIZED",
+        "entitlementAvailability": "AVAILABLE",
+        "regionAvailability": "AVAILABLE"
+    }
+
+Identical for claude-sonnet-4-5 and claude-opus-4-5. Three of the four fields say yes.
+`agreementAvailability: NOT_AVAILABLE` looks like the problem and is not: it means no
+separate Marketplace EULA applies, which is the normal state for Anthropic models on
+Bedrock.
+
+`aws bedrock list-inference-profiles` returns 25 ACTIVE Anthropic profiles in us-west-2.
+
+On that evidence the plan recorded Bedrock access as "verified, nothing to request."
+
+
+================================================================================
+2. WHAT THE DATA PLANE SAYS
+================================================================================
+
+    $ aws bedrock-runtime converse --region us-west-2 \
+        --model-id "us.anthropic.claude-haiku-4-5-20251001-v1:0" \
+        --messages '[{"role":"user","content":[{"text":"hi"}]}]' \
+        --inference-config '{"maxTokens":10}'
+
+    ValidationException: Error 002: Access to Bedrock models is not allowed for this account
+
+Four probes, chosen to separate the candidate causes:
+
+    us.anthropic.claude-haiku-4-5    us-west-2   Error 002
+    us.anthropic.claude-haiku-4-5    us-east-1   Error 002     not regional
+    anthropic.claude-3-haiku         us-west-2   Error 002     not the ON_DEMAND / profile trap
+    us.amazon.nova-lite-v1:0         us-west-2   Error 002     not Anthropic, not Marketplace
+
+Amazon's own model failing is what settles it. This is not model access.
+
+
+================================================================================
+3. WHAT IT IS NOT
+================================================================================
+
+Ruled out, each with the command that ruled it out:
+
+    IAM             arn:aws:sts::142940389238:assumed-role/
+                    AWSReservedSSO_AdministratorAccess_.../liamiam
+
+    SCPs            aws organizations list-policies --filter SERVICE_CONTROL_POLICY
+                    -> only p-FullAWSAccess, the AWS-managed allow-everything default.
+                    Attached to root and to the account: nothing else. The account is also
+                    the organisation's management account, which SCPs do not apply to.
+
+    Account state   AccountState ACTIVE, created 2022-04-11.
+
+    Control plane   list-foundation-models and list-inference-profiles both answer normally.
+
+So: the control plane works, the data plane does not, IAM is unrestricted, and no policy in
+the organisation says otherwise.
+
+
+================================================================================
+4. WHAT IT IS
+================================================================================
+
+An account-level hold on Bedrock's data plane, applied by an automated billing/anti-fraud
+check to accounts with little or no Bedrock billing history. It is not exposed by any
+Bedrock API, cannot be cleared self-service, and is lifted only by an AWS support case under
+"Account and billing" -- a category that is free on every support tier, including Basic.
+
+Widely reported, always with the same shape: every model, every region, control plane fine.
+
+
+================================================================================
+5. WHAT IT COST, AND WHAT IT CHANGED
+================================================================================
+
+An hour, and one architectural decision that improved the design.
+
+`eval/provider.py` now holds an interface with two implementations. Bedrock remains the
+default and the plan's target; the Anthropic API is what the sweeps run against until the
+hold is lifted. Everything above that module speaks one shape, so switching providers cannot
+change what the model was asked -- which matters, because a run scored under one provider and
+compared against a run under the other would otherwise be comparing two different prompts.
+
+The FDE version of this, which is the point:
+
+    The blocker was not technical and no amount of IAM would have found it. The AWS API
+    that answers "can this account use this model" returned AUTHORIZED and AVAILABLE while
+    every invocation failed. On a client engagement this is a day-one conversation with
+    their account team, not a debugging session -- and the design response is to put a seam
+    where the vendor is, before you need one.
+
+BizData learned the same lesson from the other direction at step 4: custom connectors are
+reached from Anthropic's cloud, so a local MCP server is invisible. Both are the same shape.
+The thing that stops the project is never the model.

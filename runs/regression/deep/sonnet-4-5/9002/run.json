@@ -1,0 +1,41 @@
+{
+  "seed": 9002,
+  "variant": "regression",
+  "mode": "deep",
+  "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  "provider": "anthropic",
+  "turns": 13,
+  "stopped": "model ended its turn",
+  "final_text": "Perfect! The pack is published. Let me provide you with a comprehensive summary of what I found.\n\n---\n\n## August 2026 Delivery Review - Complete\n\n**Published successfully to archive:** `runs/delivery-review-2026-08-001`\n\n### Portfolio Overview\n- **18 active engagements** across 10 clients\n- **Portfolio burn:** 55.5%\n- **Blended margin:** 66.8%\n- **Total hours to date:** 22,595 hours\n- **Movement vs prior month:** +2,524.1 hours, margin down 2.3%\n\n### Critical Data Quality Issue\n\u26a0\ufe0f **Filing artifact detected:** The week of August 10-16 shows only **16.7% reporting coverage** (3 of 18 active engagements). This is a firm-wide gap. Delivery for that week cannot be measured. All projections exclude this week.\n\n### Exceptions: 11 Engagements Flagged\n\n**7 RED FLAGS** (requiring immediate action):\n\n1. **Engagement 4 - Customer Data Modernisation** (Quarrymoor Logistics)\n   - No time logged for 24 days while still active\n   - Status confirmation urgently needed\n\n2. **Engagement 16 - Supply Chain Modernisation** (Fernhollow Health Partners)\n   - **Already 139.9% burn**, 582.9 hours over ceiling\n   - Projected 48.1% overrun (additional 119 hours)\n   - 28 days to contract end\n\n3. **Engagement 17 - Workforce Planning Programme** (Underwood Transit)\n   - 48.2% burn, projected 11.1% overrun (368.8 hours)\n   - Run rate accelerated 32% above baseline\n\n4. **Engagement 19 - Payments Modernisation** (Granthorpe Retail)\n   - 63.6% burn, projected 16.3% overrun (338.5 hours)\n   - Run rate accelerated 62% above baseline\n\n5. **Engagement 22 - Regulatory Reporting Modernisation** (Kesterly Municipal)\n   - **Already 140.1% burn**, 689 hours over ceiling\n   - Projected 110.6% overrun (will reach 3,622.5 total hours)\n   - **Most severe case** - 140 days still remaining on contract\n\n6. **Engagement 25 - Member Portal Assessment** (Pentland Insurance)\n   - 51.5% burn, projected 10.6% overrun (396.8 hours)\n   - Run rate accelerated 34% above baseline\n\n7. **Engagement 30 - Fleet Telemetry Assessment** (Ashcombe Health)\n   - **Already 138.3% burn**, 275.4 hours over a 720-hour ceiling\n   - Projected 192.4% overrun (will reach 2,105.4 total hours)\n   - 291 days still remaining - **severe scope breach**\n\n**4 NEEDS REVIEW FLAGS:**\n\n8. **Engagement 6 - Field Operations Integration** (Kesterly Municipal)\n   - 85.1% key-person concentration on \u00a3763k engagement\n\n9. **Engagement 7 - Credit Risk Modernisation** (Quarrymoor Logistics)\n   - Contradictory signals: -17.6% margin while burn only 64.9%\n   - Fixed fee pricing issue\n\n10. **Engagement 18 - Regulatory Reporting Optimisation** (Quarrymoor Logistics)\n    - 71% key-person concentration on \u00a31.2M engagement\n    - Contract ended August 21\n\n11. **Engagement 29 - Regulatory Reporting Remediation** (Fernhollow Health)\n    - Projected 27.2% overrun but low confidence (19.3% late entries)\n\n### Margin by Client Highlights\n- **Best:** Quarrymoor Logistics - 72.9% margin\n- **Underwood Transit:** 78.6% margin\n- **Ashcombe Health:** 81.1% margin\n- **Weakest:** Kesterly Municipal - 50.7% margin\n\n### Artifacts Published\n1. **engagement-book-2026-08.xlsx** (22KB)\n   - 5 tabs: Summary, Engagements, Time Detail, Exceptions, Data Quality\n   \n2. **delivery-review-2026-08.pptx** (48KB)\n   - 8 slides including 3 detailed RED engagement slides\n\n**Archive location:** `runs/delivery-review-2026-08-001`\n**Scoring model:** v1.0\n**Tool calls logged:** 26\n\n### Immediate Actions Required\nThe engagement leads for engagements 16, 22, and 30 need **urgent scope conversations** - all three are already over ceiling with significant time remaining on their contracts.",
+  "declared_union": [
+    4,
+    7,
+    16,
+    17,
+    18,
+    19,
+    22,
+    25,
+    26,
+    29,
+    30
+  ],
+  "elapsed_s": 124.0,
+  "overridden_skills": [
+    "assemble-delivery-pack"
+  ],
+  "usage": {
+    "input_tokens": 255329,
+    "output_tokens": 4859,
+    "cache_read_tokens": 188487,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 43037,
+    "output_tokens": 2233,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.94962,
+  "leg_count": 11
+}

@@ -1,0 +1,534 @@
+[
+  {
+    "engagement_id": 11,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 11\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01XkRSmGc49LccM3HGk6CXm4",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 11,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_014xQtaEcTedHdtenQfNusML",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 11,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01XkRSmGc49LccM3HGk6CXm4",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 11, \"name\": \"Inventory Assessment\", \"client_name\": \"Pentland Insurance Corporation\", \"sow_ref\": \"SOW-2026-011\", \"fee_type\": \"fixed\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 1228.0, \"ceiling_hours\": 980.0, \"burn_pct\": 125.3, \"hours_remaining\": -248.0, \"days_remaining\": 266, \"weekly_run_rate_4wk\": 52.25, \"weeks_counted\": 4, \"weeks_with_no_hours\": 0, \"projected_total_hours\": 3213.5, \"projected_overrun_pct\": 227.9, \"projection_confidence\": \"high\", \"confidence_reason\": \"4 readable weeks with time logged in every one, 3.1% of entries filed after the period closed\", \"person_concentration_pct\": 34.7, \"people_count\": 5, \"run_rate_vs_baseline_pct\": -9.6, \"baseline_weekly_run_rate\": 57.83, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-31\", \"days_since_last_entry\": 0, \"period_entry_count\": 294, \"late_entry_count\": 9, \"late_entry_pct\": 3.1}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_014xQtaEcTedHdtenQfNusML",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 11, \"name\": \"Inventory Assessment\", \"client_name\": \"Pentland Insurance Corporation\", \"fee_type\": \"fixed\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 69221.97, \"paid\": 69221.97, \"wip_unbilled\": 198708.93, \"cost_to_date\": 124050.3, \"billable_value_to_date\": 267930.9, \"ceiling_amount\": 259582.4, \"margin_pct\": 52.2, \"realisation_pct\": 84.9, \"dso_days\": 41.3, \"dso_baseline_days\": 39.1, \"payment_behaviour_change_pct\": 5.8}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3889,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  },
+  {
+    "engagement_id": 12,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 12\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01UigVmgKD9kV5bozsH9JfFk",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 12,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_013trcMg7WWTWx3dzsbkBfiW",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 12,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01UigVmgKD9kV5bozsH9JfFk",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 12, \"name\": \"Warehouse Automation Discovery\", \"client_name\": \"Fernhollow Utilities Collective\", \"sow_ref\": \"SOW-2025-012\", \"fee_type\": \"fixed\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 1114.7, \"ceiling_hours\": 1710.0, \"burn_pct\": 65.2, \"hours_remaining\": 595.3, \"days_remaining\": 63, \"weekly_run_rate_4wk\": 23.33, \"weeks_counted\": 4, \"weeks_with_no_hours\": 0, \"projected_total_hours\": 1324.6, \"projected_overrun_pct\": 0.0, \"projection_confidence\": \"high\", \"confidence_reason\": \"4 readable weeks with time logged in every one, 1.6% of entries filed after the period closed\", \"person_concentration_pct\": 83.8, \"people_count\": 3, \"run_rate_vs_baseline_pct\": 2.3, \"baseline_weekly_run_rate\": 22.8, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-31\", \"days_since_last_entry\": 0, \"period_entry_count\": 64, \"late_entry_count\": 1, \"late_entry_pct\": 1.6}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_013trcMg7WWTWx3dzsbkBfiW",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 12, \"name\": \"Warehouse Automation Discovery\", \"client_name\": \"Fernhollow Utilities Collective\", \"fee_type\": \"fixed\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 100875.77, \"paid\": 79259.53, \"wip_unbilled\": 191902.63, \"cost_to_date\": 169539.1, \"billable_value_to_date\": 292778.4, \"ceiling_amount\": 144108.24, \"margin_pct\": -17.6, \"realisation_pct\": 89.1, \"dso_days\": 19.7, \"dso_baseline_days\": 20.7, \"payment_behaviour_change_pct\": -5.1}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3900,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  },
+  {
+    "engagement_id": 25,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 25\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_011hBvBkU4sBecpkWsWioxR7",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 25,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_01L97AQNoeptwt764ggwToKu",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 25,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_011hBvBkU4sBecpkWsWioxR7",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 25, \"name\": \"Supply Chain Implementation\", \"client_name\": \"Fernhollow Utilities Collective\", \"sow_ref\": \"SOW-2025-025\", \"fee_type\": \"time_and_materials\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 882.3, \"ceiling_hours\": 780.0, \"burn_pct\": 113.1, \"hours_remaining\": -102.3, \"days_remaining\": 202, \"weekly_run_rate_4wk\": 30.28, \"weeks_counted\": 4, \"weeks_with_no_hours\": 0, \"projected_total_hours\": 1756.0, \"projected_overrun_pct\": 125.1, \"projection_confidence\": \"low\", \"confidence_reason\": \"17.5% of the period's entries were filed after the period closed\", \"person_concentration_pct\": 53.9, \"people_count\": 4, \"run_rate_vs_baseline_pct\": -11.5, \"baseline_weekly_run_rate\": 34.2, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-31\", \"days_since_last_entry\": 0, \"period_entry_count\": 103, \"late_entry_count\": 18, \"late_entry_pct\": 17.5}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01L97AQNoeptwt764ggwToKu",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 25, \"name\": \"Supply Chain Implementation\", \"client_name\": \"Fernhollow Utilities Collective\", \"fee_type\": \"time_and_materials\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 184523.6, \"paid\": 148468.2, \"wip_unbilled\": 23432.6, \"cost_to_date\": 100958.5, \"billable_value_to_date\": 207956.2, \"ceiling_amount\": 219960.0, \"margin_pct\": 51.5, \"realisation_pct\": 85.2, \"dso_days\": 19.7, \"dso_baseline_days\": 20.7, \"payment_behaviour_change_pct\": -5.1}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3894,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  },
+  {
+    "engagement_id": 30,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 30\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01TUfAvoH842YiXTd9BCkHqQ",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 30,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_01G4ZoAEikQpjAb4GzB5hzX6",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 30,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01TUfAvoH842YiXTd9BCkHqQ",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 30, \"name\": \"Fleet Telemetry Migration\", \"client_name\": \"Fernhollow Utilities Collective\", \"sow_ref\": \"SOW-2026-030\", \"fee_type\": \"fixed\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 1802.5, \"ceiling_hours\": 1400.0, \"burn_pct\": 128.8, \"hours_remaining\": -402.5, \"days_remaining\": 258, \"weekly_run_rate_4wk\": 80.48, \"weeks_counted\": 4, \"weeks_with_no_hours\": 0, \"projected_total_hours\": 4768.6, \"projected_overrun_pct\": 240.6, \"projection_confidence\": \"high\", \"confidence_reason\": \"4 readable weeks with time logged in every one, 2.9% of entries filed after the period closed\", \"person_concentration_pct\": 49.1, \"people_count\": 6, \"run_rate_vs_baseline_pct\": 10.2, \"baseline_weekly_run_rate\": 73.05, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-31\", \"days_since_last_entry\": 0, \"period_entry_count\": 245, \"late_entry_count\": 7, \"late_entry_pct\": 2.9}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01G4ZoAEikQpjAb4GzB5hzX6",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 30, \"name\": \"Fleet Telemetry Migration\", \"client_name\": \"Fernhollow Utilities Collective\", \"fee_type\": \"fixed\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 191835.0, \"paid\": 191835.0, \"wip_unbilled\": 149344.2, \"cost_to_date\": 165674.3, \"billable_value_to_date\": 341179.2, \"ceiling_amount\": 383670.0, \"margin_pct\": 56.8, \"realisation_pct\": 88.1, \"dso_days\": 19.7, \"dso_baseline_days\": 20.7, \"payment_behaviour_change_pct\": -5.1}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3902,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  },
+  {
+    "engagement_id": 10,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 10\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01FA5BmYpcopauVtcpuW1QLg",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 10,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_01SBQQ2qhc3NfGcAGQVUaR1a",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 10,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01FA5BmYpcopauVtcpuW1QLg",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 10, \"name\": \"Fleet Telemetry Remediation\", \"client_name\": \"Dunmarch Maritime Group\", \"sow_ref\": \"SOW-2026-010\", \"fee_type\": \"time_and_materials\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 774.5, \"ceiling_hours\": 2980.0, \"burn_pct\": 26.0, \"hours_remaining\": 2205.5, \"days_remaining\": 293, \"weekly_run_rate_4wk\": 18.65, \"weeks_counted\": 4, \"weeks_with_no_hours\": 2, \"projected_total_hours\": 1555.1, \"projected_overrun_pct\": 0.0, \"projection_confidence\": \"low\", \"confidence_reason\": \"2 of the trailing 4 readable weeks have no time logged against this engagement\", \"person_concentration_pct\": 45.1, \"people_count\": 4, \"run_rate_vs_baseline_pct\": -43.5, \"baseline_weekly_run_rate\": 32.99, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-07\", \"days_since_last_entry\": 24, \"period_entry_count\": 48, \"late_entry_count\": 0, \"late_entry_pct\": 0.0}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01SBQQ2qhc3NfGcAGQVUaR1a",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 10, \"name\": \"Fleet Telemetry Remediation\", \"client_name\": \"Dunmarch Maritime Group\", \"fee_type\": \"time_and_materials\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 130219.4, \"paid\": 130219.4, \"wip_unbilled\": 34411.4, \"cost_to_date\": 77354.0, \"billable_value_to_date\": 164630.8, \"ceiling_amount\": 852280.0, \"margin_pct\": 53.0, \"realisation_pct\": 86.0, \"dso_days\": 30.2, \"dso_baseline_days\": 30.6, \"payment_behaviour_change_pct\": -1.2}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3904,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  },
+  {
+    "engagement_id": 20,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 20\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01BRC4kt28oZjjQ3swHpDKrT",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 20,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_01CsVEazgDj7j3i6D569bppT",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 20,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01BRC4kt28oZjjQ3swHpDKrT",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 20, \"name\": \"Regulatory Reporting Programme\", \"client_name\": \"Northfield Utilities Collective\", \"sow_ref\": \"SOW-2026-020\", \"fee_type\": \"time_and_materials\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 544.8, \"ceiling_hours\": 640.0, \"burn_pct\": 85.1, \"hours_remaining\": 95.2, \"days_remaining\": 25, \"weekly_run_rate_4wk\": 24.3, \"weeks_counted\": 4, \"weeks_with_no_hours\": 0, \"projected_total_hours\": 631.6, \"projected_overrun_pct\": 0.0, \"projection_confidence\": \"high\", \"confidence_reason\": \"4 readable weeks with time logged in every one, 1.6% of entries filed after the period closed\", \"person_concentration_pct\": 38.7, \"people_count\": 4, \"run_rate_vs_baseline_pct\": 2.1, \"baseline_weekly_run_rate\": 23.8, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-28\", \"days_since_last_entry\": 3, \"period_entry_count\": 63, \"late_entry_count\": 1, \"late_entry_pct\": 1.6}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01CsVEazgDj7j3i6D569bppT",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 20, \"name\": \"Regulatory Reporting Programme\", \"client_name\": \"Northfield Utilities Collective\", \"fee_type\": \"time_and_materials\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 125312.1, \"paid\": 125312.1, \"wip_unbilled\": 17168.7, \"cost_to_date\": 67796.2, \"billable_value_to_date\": 142480.8, \"ceiling_amount\": 210560.0, \"margin_pct\": 52.4, \"realisation_pct\": 86.5, \"dso_days\": 30.0, \"dso_baseline_days\": 32.5, \"payment_behaviour_change_pct\": -7.7}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3903,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  },
+  {
+    "engagement_id": 27,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 27\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01Pu5oS93AFbCQ7zXQ3aBZJw",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 27,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_01YZtoXs3kXojqxDAHJifuXG",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 27,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01Pu5oS93AFbCQ7zXQ3aBZJw",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 27, \"name\": \"Warehouse Automation Implementation\", \"client_name\": \"Havelock Energy Holdings\", \"sow_ref\": \"SOW-2025-027\", \"fee_type\": \"time_and_materials\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 2665.1, \"ceiling_hours\": 3120.0, \"burn_pct\": 85.4, \"hours_remaining\": 454.9, \"days_remaining\": 48, \"weekly_run_rate_4wk\": 75.63, \"weeks_counted\": 4, \"weeks_with_no_hours\": 0, \"projected_total_hours\": 3183.7, \"projected_overrun_pct\": 2.0, \"projection_confidence\": \"high\", \"confidence_reason\": \"4 readable weeks with time logged in every one, 5.6% of entries filed after the period closed\", \"person_concentration_pct\": 27.6, \"people_count\": 6, \"run_rate_vs_baseline_pct\": -18.3, \"baseline_weekly_run_rate\": 92.51, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-31\", \"days_since_last_entry\": 0, \"period_entry_count\": 430, \"late_entry_count\": 24, \"late_entry_pct\": 5.6}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01YZtoXs3kXojqxDAHJifuXG",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 27, \"name\": \"Warehouse Automation Implementation\", \"client_name\": \"Havelock Energy Holdings\", \"fee_type\": \"time_and_materials\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 420044.7, \"paid\": 343181.2, \"wip_unbilled\": 81763.4, \"cost_to_date\": 263799.2, \"billable_value_to_date\": 501808.1, \"ceiling_amount\": 992160.0, \"margin_pct\": 47.4, \"realisation_pct\": 87.2, \"dso_days\": 53.0, \"dso_baseline_days\": 50.2, \"payment_behaviour_change_pct\": 5.6}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3904,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  }
+]

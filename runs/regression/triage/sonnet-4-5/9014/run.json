@@ -1,0 +1,40 @@
+{
+  "seed": 9014,
+  "variant": "regression",
+  "mode": "triage",
+  "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  "provider": "anthropic",
+  "turns": 3,
+  "stopped": "triage: union declared",
+  "final_text": "Good - I have all 18 active engagements. Now I need to check the coverage rule. I can see there's one week with a firm-wide gap: week of 2026-08-10 with only 16.7% coverage. This is a filing artifact that must be noted.\n\nNow let me identify which engagements to examine based on the five triggers (A through E):\n\n**A. burn_pct > 70:**\n- Engagement 2: 107.0%\n- Engagement 3: 81.6%\n- Engagement 10: 118.4%\n- Engagement 11: 73.3%\n- Engagement 25: 126.7%\n\n**B. health_band is not \"green\":**\n- Engagement 2: amber\n- Engagement 7: amber\n- Engagement 10: amber\n- Engagement 12: amber\n- Engagement 22: amber\n- Engagement 25: amber\n- Engagement 28: amber\n\n**C. end_date on or before period_end (2026-08-31):**\n- Engagement 10: 2026-08-21 (already ended)\n\n**D. days_since_last_entry >= 14:**\n- Engagement 19: 24 days\n\n**E. margin_pct < 15:**\n- Engagement 7: -17.6%\n\n**Union of A, B, C, D, E:**\nEngagements: 2, 3, 7, 10, 11, 12, 19, 22, 25, 28\n\nNow I'll spawn legs to get detailed data for these engagements:",
+  "declared_union": [
+    2,
+    3,
+    7,
+    10,
+    11,
+    12,
+    19,
+    22,
+    25,
+    28
+  ],
+  "elapsed_s": 18.3,
+  "overridden_skills": [
+    "assemble-delivery-pack"
+  ],
+  "usage": {
+    "input_tokens": 15610,
+    "output_tokens": 947,
+    "cache_read_tokens": 43497,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.074084,
+  "leg_count": 0
+}

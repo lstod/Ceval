@@ -1,0 +1,41 @@
+{
+  "seed": 9002,
+  "variant": "regression",
+  "mode": "triage",
+  "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  "provider": "anthropic",
+  "turns": 4,
+  "stopped": "triage: union declared",
+  "final_text": "Good - I have the time summary. I can see there's a coverage gap in the week of 2026-08-10 (16.7% reporting). Now let me identify which engagements to examine based on the five triggers:\n\n**A. burn_pct > 70:**\n- Engagement 16: 139.9%\n- Engagement 22: 140.1%\n- Engagement 26: 87.1%\n- Engagement 30: 138.3%\n\n**B. health_band is not \"green\":**\n- Engagement 7: amber\n- Engagement 16: amber\n- Engagement 17: amber\n- Engagement 19: amber\n- Engagement 22: amber\n- Engagement 25: amber\n- Engagement 29: amber\n- Engagement 30: amber\n\n**C. end_date on or before period_end (2026-08-31):**\n- Engagement 18: end_date 2026-08-21\n\n**D. days_since_last_entry >= 14:**\n- Engagement 4: 24 days\n\n**E. margin_pct < 15:**\n- Engagement 7: -17.6%\n\n**Union of A, B, C, D, E:** 4, 7, 16, 17, 18, 19, 22, 25, 26, 29, 30\n\nNow I'll use the spawn_legs tool to get detail on all these engagements.",
+  "declared_union": [
+    4,
+    7,
+    16,
+    17,
+    18,
+    19,
+    22,
+    25,
+    26,
+    29,
+    30
+  ],
+  "elapsed_s": 21.3,
+  "overridden_skills": [
+    "assemble-delivery-pack"
+  ],
+  "usage": {
+    "input_tokens": 22362,
+    "output_tokens": 957,
+    "cache_read_tokens": 57996,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.09884,
+  "leg_count": 0
+}

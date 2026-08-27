@@ -1,0 +1,38 @@
+{
+  "seed": 9015,
+  "variant": "regression",
+  "mode": "triage",
+  "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  "provider": "anthropic",
+  "turns": 4,
+  "stopped": "triage: union declared",
+  "final_text": "Critical finding: Week of 2026-08-10 has only 16.7% coverage - this is a filing artifact. Now I need to identify which engagements to examine based on the five triggers. Let me analyze the list_engagements data:\n\n**A. burn_pct > 70:**\n- Engagement 9: 119.9%\n- Engagement 10: 113.0%\n- Engagement 22: 74.2%\n- Engagement 23: 125.3%\n- Engagement 24: 80.7%\n\n**B. health_band is not \"green\":**\n- Engagement 3: amber\n- Engagement 9: amber\n- Engagement 10: amber\n- Engagement 23: amber\n\n**C. end_date on or before period_end (2026-08-31):**\n- Engagement 10: 2026-08-21\n\n**D. days_since_last_entry >= 14:**\n- Engagement 26: 24 days\n\n**E. margin_pct < 15:**\n- Engagement 27: -17.6%\n\n**Union of A, B, C, D, E:**\nEngagements to examine: 3, 9, 10, 22, 23, 24, 26, 27\n\nNow I'll fan out the detail calls using spawn_legs:",
+  "declared_union": [
+    3,
+    9,
+    10,
+    22,
+    23,
+    24,
+    26,
+    27
+  ],
+  "elapsed_s": 20.6,
+  "overridden_skills": [
+    "assemble-delivery-pack"
+  ],
+  "usage": {
+    "input_tokens": 22909,
+    "output_tokens": 928,
+    "cache_read_tokens": 57996,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.100046,
+  "leg_count": 0
+}

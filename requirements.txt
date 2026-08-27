@@ -1,0 +1,22 @@
+# Ceval pins BizData's runtime versions exactly where they overlap.
+#
+# Ceval imports BizData's server package in-process rather than talking to it over HTTP, so
+# the two share an interpreter and a dependency set. A version skew here would not surface as
+# an install error, it would surface as the harness scoring a server that behaves differently
+# from the deployed one -- which is the whole failure this project exists to catch.
+#
+# Python 3.12, pinned for the same reason BizData pins it: the seed generator is only
+# reproducible against a fixed interpreter, and every fixture in this harness comes from it.
+
+psycopg[binary]==3.3.4
+mcp==2.0.0
+boto3==1.42.51
+openpyxl==3.1.5
+python-pptx==1.0.2
+jsonschema==4.26.0
+
+# The scorecard chart, and the only dependency BizData does not already have.
+matplotlib==3.10.7
+
+# The Anthropic SDK, for the provider seam. See eval/provider.py for why there is one.
+anthropic==1.1.0

@@ -1,0 +1,41 @@
+{
+  "seed": 9001,
+  "variant": "baseline",
+  "mode": "deep",
+  "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  "provider": "anthropic",
+  "turns": 13,
+  "stopped": "model ended its turn",
+  "final_text": "Perfect! The August 2026 delivery review has been successfully produced and published. Here's what I found:\n\n---\n\n## August 2026 Delivery Review - Summary\n\n### Published Successfully\n- **Archive location**: `runs/delivery-review-2026-08-run-001/`\n- **Workbook**: `engagement-book-2026-08.xlsx` (22,381 bytes)\n- **Deck**: `delivery-review-2026-08.pptx` (48,484 bytes)\n\n### Portfolio Overview\n- **Active engagements**: 18\n- **Active clients**: 8\n- **Total hours (to date)**: 23,970.1\n- **Portfolio burn**: 57.0%\n- **Blended margin**: 56.5%\n- **Hours vs prior month**: +2,889.7\n\n### Critical Findings\n\n**5 RED FLAGS** requiring immediate action:\n\n1. **Engagement 10 - Fleet Telemetry Remediation (Dunmarch Maritime Group)**\n   - No time logged for 24 days while engagement remains active\n   - Need to confirm status with engagement lead\n\n2. **Engagement 11 - Inventory Assessment (Pentland Insurance Corporation)**\n   - **125.3% burned** with 61% of contract duration remaining\n   - Projected 227.9% overrun against 980 hour ceiling\n   - Already over by 248 hours (25.3%)\n   - **Immediate scope conversation required**\n\n3. **Engagement 25 - Supply Chain Implementation (Fernhollow Utilities Collective)**\n   - **113.1% burned** with 44% of contract duration remaining\n   - Projected 125.1% overrun (low confidence due to 17.5% late filing)\n   - Already over by 102.3 hours\n   - **Immediate scope conversation required**\n\n4. **Engagement 26 - Contact Centre Discovery (Oakhaven Retail Group)**\n   - Projected 17.1% overrun (495.7 hours) at high confidence\n   - Current run rate of 60.28 hours/week projects to 3,395.7 vs 2,900 ceiling\n   - **Scope conversation required**\n\n5. **Engagement 30 - Fleet Telemetry Migration (Fernhollow Utilities Collective)**\n   - **128.8% burned** with 58% of contract duration remaining\n   - Projected 240.6% overrun against 1,400 hour ceiling\n   - Already over by 402.5 hours (28.8%)\n   - **Most severe overrun - immediate scope conversation required**\n\n**2 NEEDS REVIEW FLAGS**:\n\n6. **Engagement 12 - Warehouse Automation Discovery (Fernhollow Utilities Collective)**\n   - Contradictory signals: -17.6% margin while burn is healthy at 65.2%\n   - Cost exceeds ceiling amount while hours remain within budget\n   - Engagement losing money on every hour delivered\n\n7. **Engagement 29 - Regulatory Reporting Remediation (Merrivale Media Corporation)**\n   - 85.1% concentration risk (1 person carrying large engagement worth \u00a31,870,000)\n   - Only 2 people have logged time\n   - Reason to look, not necessarily a problem\n\n### Data Quality Notes\n- **Coverage gap**: Week of 2026-08-10 had only 16.7% reporting (below 60% floor)\n- This week is a filing artifact and has been excluded from all projections\n- 5.2% of period entries (154 of 2,979) filed after period close\n- 2 null billable values, 1 suspected duplicate\n\n### Next Steps\nThe pack has been archived with full tool-call log. All RED flags require engagement lead decisions on scope conversations with clients.",
+  "declared_union": [
+    10,
+    11,
+    12,
+    17,
+    20,
+    21,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30
+  ],
+  "elapsed_s": 105.6,
+  "overridden_skills": [],
+  "usage": {
+    "input_tokens": 260495,
+    "output_tokens": 4475,
+    "cache_read_tokens": 188916,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 47092,
+    "output_tokens": 2484,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.964797,
+  "leg_count": 12,
+  "mutation": "drop_confidence_reason"
+}

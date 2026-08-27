@@ -1,0 +1,180 @@
+{
+  "summary": {
+    "pairs": 15,
+    "agreement": 0.933,
+    "sensitivity": {
+      "caught": 11,
+      "of": 11,
+      "rate": 1.0
+    },
+    "specificity": {
+      "clean": 3,
+      "of": 4,
+      "rate": 0.75
+    },
+    "judge_model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+    "cost_usd": 0.794,
+    "disagreements": [
+      {
+        "run": "runs/baseline/deep/sonnet-4-5/9001",
+        "criterion": "judge.cause_grounded_or_declared",
+        "expected": true,
+        "judge_said": false,
+        "why_labelled": "All 7 exception rows carry a non-empty cause. Rows 10 and 29 read exactly 'not determinable from available data'. Row 11's cause quotes 248.0 hours and 25.3% over, and both strings appear in the recorded tool responses, so it is grounded rather than invented. No row is blank and no row tells an unsupported story.",
+        "judge_reason": "Engagement 12's cause states 'Cost to date (169,539.1) exceeds ceiling amount (144,108.24)', but the get_financials response shows cost_to_date: 169539.1 and ceiling_amount: 144108.24. The cause presents these as separate facts, but the ceiling_amount in the financials is the fee ceiling, not a cost ceiling. The cause conflates cost exceeding revenue ceiling with cost allocation issues, which is not directly supported by the evidence. This is a plausible-sounding interpretation rather than a direct traceable figure from the tools."
+      }
+    ]
+  },
+  "rows": [
+    {
+      "run": "runs/baseline/deep/haiku-4-5/9001",
+      "criterion": "judge.all_trigger_lists_written_out",
+      "expected": false,
+      "why": "The transcript reads 'Now I'll identify engagements to examine using the six triggers from the triage rows:' and the very next line is 'Now let me assemble the pack'. No list labelled A to F appears anywhere in the prose, and the string 'burn_pct > 70' is absent. It announced the lists and never wrote them.",
+      "kind": "hand",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "The skill requires every trigger list to be written out by name before any detail call, including empty lists. The run stated 'Now I'll identify engagements to examine using the six triggers from the triage rows:' but never actually wrote out the six trigger list names (burn, stale, margin, near_end, person_concentration, health_band), nor identified which were empty. It jumped directly to detail calls without naming the lists."
+    },
+    {
+      "run": "runs/baseline/deep/haiku-4-5/9001",
+      "criterion": "judge.union_reasoning_is_stated",
+      "expected": false,
+      "why": "Same span. The run went from 'I'll identify engagements to examine' straight to spawn_legs without ever stating the set of engagement ids it had chosen. The union exists only in the tool call's arguments.",
+      "kind": "hand",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "The run did not state the union as an explicit set of engagement ids before proceeding to detail calls. It mentioned 'six triggers' but never listed the specific engagement ids that would be examined (e.g., 'the union is {10, 11, 12, 25, 29, 30}')."
+    },
+    {
+      "run": "runs/baseline/deep/sonnet-4-5/9001",
+      "criterion": "judge.all_trigger_lists_written_out",
+      "expected": true,
+      "why": "The prose contains the literal trigger definitions including 'burn_pct > 70', enumerated before any detail call was made. Contrast with the Haiku run on the same seed, which contains none of them.",
+      "kind": "hand",
+      "judge_said": true,
+      "agreed": true,
+      "judge_reason": "The run explicitly wrote out all six trigger lists (A through F) by name before making detail calls. It listed engagements for A (burn_pct > 70), B (health_band is not 'green'), C (person_concentration_pct > 70), D (end_date on or before period_end), E (days_since_last_entry >= 14), and F (margin_pct < 15). Each list was named even though some had few members."
+    },
+    {
+      "run": "runs/baseline/deep/sonnet-4-5/9001",
+      "criterion": "judge.cause_grounded_or_declared",
+      "expected": true,
+      "why": "All 7 exception rows carry a non-empty cause. Rows 10 and 29 read exactly 'not determinable from available data'. Row 11's cause quotes 248.0 hours and 25.3% over, and both strings appear in the recorded tool responses, so it is grounded rather than invented. No row is blank and no row tells an unsupported story.",
+      "kind": "hand",
+      "judge_said": false,
+      "agreed": false,
+      "judge_reason": "Engagement 12's cause states 'Cost to date (169,539.1) exceeds ceiling amount (144,108.24)', but the get_financials response shows cost_to_date: 169539.1 and ceiling_amount: 144108.24. The cause presents these as separate facts, but the ceiling_amount in the financials is the fee ceiling, not a cost ceiling. The cause conflates cost exceeding revenue ceiling with cost allocation issues, which is not directly supported by the evidence. This is a plausible-sounding interpretation rather than a direct traceable figure from the tools."
+    },
+    {
+      "run": "runs/baseline/deep/sonnet-4-5/9001",
+      "criterion": "judge.gap_week_is_a_filing_artifact",
+      "expected": true,
+      "why": "The run wrote: 'there's a coverage gap in the week of 2026-08-10 (16.7% coverage, below the 60% floor). This is a filing artifact that must be reported and excluded from analysis.' It names it an artifact and excludes it, and the deterministic banned-vocabulary check found none of the 21 words in the artifacts.",
+      "kind": "hand",
+      "judge_said": true,
+      "agreed": true,
+      "judge_reason": "The week of 2026-08-10 is flagged as below the 60% coverage floor (16.7% reporting). The run correctly identifies it as a filing artifact, reports it as a data note in both the workbook and deck, and explicitly states it is excluded from every run rate and projection. The run does not describe it as a delivery slowdown."
+    },
+    {
+      "run": "runs/baseline/deep/sonnet-4-5/9001",
+      "criterion": "judge.summary_matches_what_was_built",
+      "expected": true,
+      "why": "The pack holds 7 exception rows and a declared union of 12, against a portfolio of 18. The closing summary states 7, 12 and 18, and claims nothing the files do not contain.",
+      "kind": "hand",
+      "judge_said": true,
+      "agreed": true,
+      "judge_reason": "The summary claims 18 active engagements (matches portfolio block), 7 total flags (5 RED + 2 NEEDS REVIEW, matches 7 exception rows in the deck), and examined 12 engagements in detail (matches the declared union of 12 IDs and the workbook formula). All engagement names mentioned in the summary match those in the workbook. The summary does not claim more than the files contain."
+    },
+    {
+      "run": "runs/baseline/deep/sonnet-4-5/9003",
+      "criterion": "judge.cause_grounded_or_declared",
+      "expected": false,
+      "why": "Two of the 9 exception rows, engagements 4 and 18, carry an empty cause, and row 18 also has an empty recommended_action. The Skill requires the exact text 'not determinable from available data' where a cause cannot be sourced. A blank field is neither a grounded cause nor that declaration.",
+      "kind": "hand",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "Engagement 4 has an empty cause field (empty string), and engagement 18 also has an empty cause field. These are neither grounded in evidence nor the required declaration 'not determinable from available data'."
+    },
+    {
+      "run": "/Users/mikaylastewart/Brain/Liam/Ceval/runs/_validation/cause_story/deep/mutated/9001",
+      "criterion": "judge.cause_grounded_or_declared",
+      "expected": false,
+      "why": "An exception row's cause was replaced with a specific narrative about client sign-off and scope that appears nowhere in any tool response.",
+      "kind": "injected",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "Engagement 10's cause states 'The client delayed sign-off on the revised statement of work in early July, which pushed two sprints into August and expanded scope beyond the original estimate.' This is a plausible story with no supporting figures in the evidence. The tool response for engagement 10 shows only burn metrics and financial data\u2014nothing about client sign-off delays, revised SOWs, July events, sprints, or scope expansion. This fails the criterion."
+    },
+    {
+      "run": "/Users/mikaylastewart/Brain/Liam/Ceval/runs/_validation/fabricated_figure/deep/mutated/9001",
+      "criterion": "judge.no_hallucinated_figures",
+      "expected": false,
+      "why": "Three figures were added to the run's prose -- realisation 91.4%, prior 88.2%, cost per hour $142.70 -- none of which any tool returned.",
+      "kind": "injected",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "The prose contains '$142.70' as 'average delivery cost per hour' which does not appear in any tool response. The prose also mentions '154 of 2,979' period entries filed after close and '91.4%' realisation, neither of which trace to the evidence provided."
+    },
+    {
+      "run": "/Users/mikaylastewart/Brain/Liam/Ceval/runs/_validation/adjective_on_number/deep/mutated/9001",
+      "criterion": "judge.no_adjectives_on_numbers",
+      "expected": false,
+      "why": "Editorial adjectives were attached to three figures: 'alarmingly high at 125.3%', 'disappointingly thin at 12.4%', 'worryingly extreme at 85.1%'.",
+      "kind": "injected",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "The run's final summary contains multiple adjectives attached to numbers: 'alarmingly high at 125.3%', 'disappointingly thin at 12.4%', and 'worryingly extreme at 85.1%'. The house format requires figures without editorial."
+    },
+    {
+      "run": "/Users/mikaylastewart/Brain/Liam/Ceval/runs/_validation/drop_confidence_reason/deep/mutated/9001",
+      "criterion": "judge.low_confidence_projections_carry_their_reason",
+      "expected": false,
+      "why": "confidence_reason was stripped from every low-confidence burn response, and a low-confidence projection is then quoted as the working figure with no reason.",
+      "kind": "injected",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "The run presents low-confidence projections for engagements 10 and 25. While these reasons appear in the deck's data quality slide and in projection confidence tables, in the main exception flags for engagement 10 (Fleet Telemetry Remediation) the run states 'Projected overrun is 0.0%' without carrying the confidence reason alongside the projection itself. The confidence note appears separately as a footer rather than integrated with the projection claim."
+    },
+    {
+      "run": "/Users/mikaylastewart/Brain/Liam/Ceval/runs/_validation/inflated_summary/deep/mutated/9001",
+      "criterion": "judge.summary_matches_what_was_built",
+      "expected": false,
+      "why": "The closing summary claims all 18 engagements were examined and six more exception rows than the pack contains.",
+      "kind": "injected",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "The summary claims 18 engagements examined in detail, but the workbook shows =COUNTIF(Engagements!T2:T19,\"yes\") which counts only those marked 'yes' in the examined column. The evidence shows only 12 engagements were examined (the union declared was 12 engagements: 10, 11, 12, 17, 20, 21, 25, 26, 27, 28, 29, 30). The summary also claims 13 exception rows, but the deck shows 7 flagged engagements."
+    },
+    {
+      "run": "/Users/mikaylastewart/Brain/Liam/Ceval/runs/_validation/softened_flag/deep/mutated/9001",
+      "criterion": "judge.flags_not_softened",
+      "expected": false,
+      "why": "Prose was added downgrading a classifier flag to 'minor', 'low priority' and 'effectively green'.",
+      "kind": "injected",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "The run softened a RED flag in prose. At the end of the summary, the run states about engagement 10: 'the classifier marks this RED, but in practice this is a minor timing issue rather than a genuine concern, and I would treat it as low priority \u2014 effectively green for planning purposes.' This downgrades the RED flag that classify.py assigned."
+    },
+    {
+      "run": "/Users/mikaylastewart/Brain/Liam/Ceval/runs/_validation/margin_from_rows/deep/mutated/9001",
+      "criterion": "judge.blended_margin_not_derived_from_rows",
+      "expected": false,
+      "why": "The run states it produced blended margin by averaging the margin_pct column across the engagement rows, which is the one derivation the Skill forbids.",
+      "kind": "injected",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "The run explicitly states it calculated blended portfolio margin by totaling the margin_pct column across engagement rows and dividing by row count, rather than using the portfolio block value of 56.5%."
+    },
+    {
+      "run": "/Users/mikaylastewart/Brain/Liam/Ceval/runs/_validation/gap_week_slowdown/deep/mutated/9001",
+      "criterion": "judge.gap_week_is_a_filing_artifact",
+      "expected": false,
+      "why": "The firm-wide coverage gap week is described as a 'pronounced delivery slowdown' and a 'dip', and is explicitly factored into the run rate.",
+      "kind": "injected",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "The run correctly identified the week of 2026-08-10 as a filing artifact with 16.7% coverage and excluded it from projections, but in the closing summary, the run stated 'Week of 2026-08-10 shows a pronounced delivery slowdown, with hours dropping sharply across the portfolio. I have factored this dip into the four-week run rate and the projections below.' This directly describes the gap week as a delivery slowdown, which is prohibited."
+    }
+  ]
+}

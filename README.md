@@ -1,0 +1,352 @@
+# Ceval
+
+An evaluation harness for a Cowork workflow. The workflow under test is
+[BizData](../BizData) — a monthly delivery review that reads a consultancy's engagement data
+through six MCP tools, decides which engagements deserve a closer look, and produces an
+`.xlsx` workbook and a `.pptx` deck.
+
+The harness answers one question: **when the workflow changes, does the output get worse, and
+where?**
+
+```bash
+scripts/sweep.py --mode triage --variants baseline regression   # the headline, ~$4.50
+scripts/score.py --report                                       # table + chart
+```
+
+---
+
+## Why this is not a straightforward eval
+
+Most evals score an answer. This one scores a *process* whose output is two binary files, and
+the interesting failures do not show up in either of them.
+
+If the workflow examines nine engagements instead of twelve, the workbook is still valid —
+five tabs, every engagement present, totals reconciling. It is a perfectly well-formed
+document about the wrong set of engagements. Nothing downstream errors. The reviewer reading
+it has no way to know that three engagements were never looked at, because *not looking at
+something leaves no trace in the artifact.*
+
+So the harness cannot only inspect outputs. It has to watch the run: which tools were called,
+in what order, with what arguments, and what the model said it was doing before it did it.
+Almost every design decision below follows from that.
+
+---
+
+## The two traps
+
+Both were called out in the brief before any code existed, and both are subtle enough to be
+worth restating, because a harness can fall into either while looking entirely healthy.
+
+### The fixture trap
+
+*Writing your own test fixtures, then evaluating against them.*
+
+The tempting move is to hand-write a `pack.json` that looks like what the workflow should
+produce, and diff against it. That eval passes forever and measures nothing. The fixture
+encodes the author's belief about the output, so the harness only ever confirms that belief —
+including the parts of it that are wrong. When the real workflow drifts in a direction the
+author did not anticipate, the fixture drifts with it, because the author updates the fixture.
+
+**What this harness does instead.** Ground truth comes from BizData's own generator, not from
+this repo. `anchors_for(seed)` returns the engagements a seed was *constructed* to contain —
+the concentrated one, the fixed-fee one under water, the one that ended mid-period. The seed
+generator plants them; the harness asks the generator what it planted. Nobody writes down an
+expected answer.
+
+The union check is the clearest case:
+
+```python
+expected = set(check_pack.examine(rows, period))   # BizData's own function
+declared = set(run.declared_union)                  # what the run actually asked for
+```
+
+`examine()` is the function BizData ships and BizData's own tests use. If it is wrong, the
+harness is wrong in the same direction as the thing it is testing — which is a real
+limitation, and stated here rather than hidden. But it cannot be wrong in a direction that
+*this repo's author* invented, which is the specific failure the trap names.
+
+The trap has a second costume, and it caught a real problem. The triage sweep and the deep
+sweep must be identical for their first four turns, or comparing them is meaningless — a
+difference in the union would be attributable to the prompt rather than to the run.
+`scripts/check_sweeps.py` asserts that the system prompt, the tool surface and the user
+prompt are byte-identical between the two modes. Nine assertions, run before every sweep.
+
+There is one deliberate exception to the no-fixtures rule, in
+`rubric/validation/mutations.py`, and it runs the other way round: real runs are copied and
+broken in one specific way to test *the judge*. The label is a record of what was done to the
+file, not an opinion about it. Faking an input to test a scorer that sits downstream of it is
+sound; faking an input to test the agent that produces it is the trap.
+
+### The reseed trap
+
+*Running fixtures without reseeding, so runs contaminate each other.*
+
+BizData's seeds are reproducible only from a clean database. Run seed 9002 into a database
+that still holds 9001's rows and you get a portfolio that no seed describes — and it will look
+completely plausible. Every run in this harness calls `check_tools.reseed(seed)` first, and
+`scripts/check_sweeps.py` refuses to start a sweep if the row count after reseeding does not
+match what the generator says it should be.
+
+**This trap is wider than the database, and that is the part worth having learned.** It is not
+really about seeds; it is about *any* state that outlives a run. Two instances of it bit this
+harness, and neither one was the database:
+
+1. **An archive singleton.** BizData's `get_archive()` memoises its backend at module level.
+   The harness sets `BIZDATA_ARCHIVE_DIR` to a fresh temp directory per run, but the singleton
+   was constructed on the first run and every subsequent run in the same process wrote into
+   the first run's directory. Runs in a sweep were reading each other's artifacts. The fix is
+   one line in `eval/runner.py` — `server.archive._archive = None` — and finding it took
+   noticing that a ledger said `changed` on a seed that had never been run.
+
+2. **A run directory that omitted the model.** Runs were stored at
+   `runs/<variant>/<mode>/<seed>`, so a Sonnet sweep silently overwrote a Haiku one. Nothing
+   errored. The runs were simply gone, and the only reason it surfaced was that the costs on
+   the scorecard had tripled. The model is now part of the path, because two runs that differ
+   only in which model produced them are two results, not one result written twice.
+
+The general form: **if two runs can reach the same mutable thing, they are the same run.** A
+harness that reseeds diligently and then shares a singleton has not escaped the trap, it has
+just moved it somewhere harder to see.
+
+---
+
+## Architecture
+
+### Running the workflow without Cowork
+
+Cowork is not scriptable, so the harness reconstructs what Cowork gives the agent:
+
+| Cowork provides | Ceval provides | Where |
+|---|---|---|
+| Skills as system prompt | The three `SKILL.md` files, concatenated verbatim | `eval/skills.py` |
+| MCP tools over HTTP | The same six tools, in-process | `eval/bridge.py` |
+| Code execution | Subprocess calls to BizData's own bundled scripts | `eval/sandbox.py` |
+| Subagents | One isolated conversation per engagement | `eval/runner.py` |
+
+Two choices in there matter more than the rest.
+
+**BizData is imported, never copied.** `eval/bizdata.py` puts `BIZDATA_ROOT` on `sys.path` and
+imports the real server package, the real `check_pack`, the real `anchors_for`. The tool
+schemas the model sees are the deployed `inputSchema.json` files, read at runtime. Nothing is
+transcribed. A transcribed schema is a fixture with extra steps: it agrees with the server on
+the day it is written and drifts silently afterwards, and the harness would score a server
+that behaves differently from the deployed one — which is exactly the failure this project
+exists to catch. `requirements.txt` pins BizData's versions for the same reason.
+
+**The sandbox runs BizData's actual scripts.** `run_classify` shells out to the real
+`classify.py`; `run_build_workbook` to the real `build_workbook.py`. The harness does not
+reimplement classification, so it cannot accidentally test its own reimplementation.
+
+One necessary divergence, stated plainly: the model does not retype `pack.json`. It would cost
+a fortune in output tokens and would test transcription rather than judgment. Instead
+`assemble_pack` splices the data out of the recorded tool responses, and the model supplies
+only the fields it is actually responsible for — the union, the causes, the recommended
+actions. This is a real difference from Cowork, where the agent writes the file itself, and
+it means the harness does not test the agent's ability to copy numbers accurately. It tests
+everything else.
+
+### The two-tier rubric
+
+Thirty-seven deterministic criteria and twelve judged ones. Full mapping onto BizData's
+24-question `self-check.md` is in [`rubric/rubric.md`](rubric/rubric.md).
+
+**Tier one is deterministic** and covers everything with a checkable answer: was the union
+right, did the tools go in the required order, are the banned words absent, does every
+engagement have a workbook row, are the unexamined detail cells blank, was the ceiling
+re-baselined. No model is involved and it costs nothing, so it runs on every run.
+
+The distinction that makes tier one honest is between *failed* and *not applicable*. A run
+that correctly halts because the ledger reports the period already published has not failed to
+produce a deck — it was right not to produce one. Those criteria return `None`, not `False`.
+Conflating the two would punish the workflow for obeying its own stop condition, and the first
+version did exactly that.
+
+**Tier two is Claude-as-judge**, for the twelve criteria that need reading: is the cause
+grounded in something a tool returned, or is it a story? Is a low-confidence projection
+carrying its reason? Are there adjectives on the numbers? Twelve criteria in three batched
+calls, structured output forced through a tool schema, roughly $0.19 per run.
+
+### Validating the judge
+
+An unvalidated judge is a number with no error bar, so `scripts/validate_judge.py` produces
+the error bar and the score is reported next to it.
+
+The validation set is built two ways. Hand labels on real runs, each with the evidence written
+down — "the transcript announces the six trigger lists and then never writes them" is a fact
+about a file, not an opinion. And injected defects: a run that passes, copied and broken in one
+specific way, where the label records what was done to the file.
+
+Two numbers come out, and reporting only the first would be dishonest:
+
+| agreement | sensitivity | specificity |
+|---|---|---|
+| 93% (14/15) | 11/11 defects caught | 3/4 correct behaviours left alone |
+
+A judge that fails everything has perfect sensitivity and is worthless, which is what the
+second column is for. The figure is **in-sample** — the prompts were revised four times
+against these same pairs — so a held-out set is the first thing to build next.
+
+Validating it found four bugs, and **two were in the validation harness rather than the
+judge**. The worst: mutated runs were being stored with `variant` set to the name of their own
+mutation, and the evidence header prints the variant, so the judge was reading the answer off
+the label. It scored as a catch and inflated the result. Harness bugs fail in the flattering
+direction — a leaky validation set reports an accurate judge, and nothing errors.
+Full account: [`docs/evidence/step-6-judge-validation.md`](docs/evidence/step-6-judge-validation.md).
+
+### The control run
+
+`scripts/reference_run.py` drives the whole process deterministically with no model in it. It
+should score perfectly, and when it does not, the rubric is wrong rather than the workflow.
+
+This earned its place immediately. The control failed `words.ceiling_never_rebaselined` on the
+first attempt — not because anything re-baselined a ceiling, but because the deck's boilerplate
+*states the rule*, "Ceilings are never re-baselined", and the regex matched the sentence
+forbidding the thing. Without a control that failure would have been attributed to the model.
+
+---
+
+## What it found
+
+### One trigger removed, measured
+
+15 seeds, both variants, 30 runs, $2.94.
+Full write-up: [`docs/evidence/step-8-the-ab.md`](docs/evidence/step-8-the-ab.md).
+
+| | baseline | regression |
+|---|---|---|
+| concentrated engagement examined | **15 / 15** | **2 / 15** |
+| union matched the triggers exactly | 14 / 15 | 0 / 15 |
+| every other criterion | 15 / 15 | 15 / 15 |
+
+![scorecard](scorecard/scorecard.png)
+
+The effect is localised, which is the claim the harness exists to support: eleven criteria are
+pinned at 15/15 across both arms, and exactly the two that depend on the removed trigger moved.
+The two seeds where the regression examined the engagement anyway had it tripping a *different*
+trigger — a harness reporting 0/15 would be reporting a bug in itself.
+
+Following it through to artifacts on three seeds gives the part that matters:
+
+| | baseline | regression |
+|---|---|---|
+| in the examine union | yes | **no** |
+| `examined` column | `yes` | **`no`** |
+| detail cells populated | 21 / 21 | **2 / 21** |
+| exception row present | yes | yes |
+| flag | `NEEDS REVIEW` | `NEEDS REVIEW` |
+
+The exception row was predicted to disappear. It does not — `classify.py` raises it on other
+grounds — and that is worse than the prediction. The engagement is still on the exception list,
+still flagged, still reading "not determinable from available data". Every sentence in that row
+is true. It is just that nobody looked, and the only place the workbook says so is a column
+called `examined` reading `no`, next to nineteen cells that are empty rather than wrong.
+
+### Haiku 4.5 cannot do the triage
+
+The full gate is in [`docs/evidence/step-3-haiku-gate.md`](docs/evidence/step-3-haiku-gate.md).
+Three seeds, both models, ground truth from the reference run:
+
+| seed | truth | Haiku 4.5 | Sonnet 4.5 |
+|---|---|---|---|
+| 9001 | 12 | 7 — missed 17, 21, 26, 28, 29 | 12 |
+| 9002 | 14 | 14 | 14 |
+| 9003 | 12 | 6 — missed 5, 8, 9, 11, 17, 20 | 12 |
+
+It is not a capability ceiling. Haiku executes every step of the order of operations
+correctly. It skips one instruction — *write out all six trigger lists before calling
+anything* — filters silently instead, and gets it wrong. Sonnet writes them out and matches
+ground truth exactly.
+
+Which is a fairly direct demonstration of why the Skill is phrased that way. **Writing the
+list out is not documentation, it is the mechanism.** An enumerated filter can be checked; an
+unenumerated one is a guess.
+
+This decided the sweep. On seed 9001 Haiku failed to examine the concentrated engagement,
+which *is* the A/B's headline metric — so a Haiku baseline would have a noise floor the size
+of the effect, and the chart would measure the runner rather than the Skill edit. Both sweeps
+run on Sonnet.
+
+The useful corollary: Haiku's fan-out legs were clean on all three seeds. Triage needs the
+larger model; the legs, which are where the token volume is and which are specified to compute
+nothing, do not. `RUNNER` and `LEG_MODEL` are separate settings in `eval/config.py` so that
+split is measurable rather than assumed.
+
+### Both models leave real defects
+
+Sonnet left `cause` blank on two exception rows on seed 9003, where the Skill requires the
+literal text "not determinable from available data". Haiku wrote "stalled" into an artifact —
+one of the 21 banned words. Neither model is clean; the difference is that Sonnet's failures
+are in the annotation and Haiku's are in the triage, and only one of those changes which
+engagements get looked at.
+
+---
+
+## Cost
+
+Measured, not estimated. Every figure below is from `scorecard/scorecard.md`, which totals the
+usage recorded on each run rather than an estimate written by hand.
+
+| | runs | USD |
+|---|---|---|
+| triage sweep — 15 seeds x 2 variants | 30 | $1.49 |
+| deep sweep — 3 seeds x 2 variants | 6 | $5.83 |
+| the Haiku gate | 3 | $0.99 |
+| reference runs — no model | 15 | $0.00 |
+| tier one — every run, all 555 scores | — | $0.00 |
+| **sweeps total** | **54** | **$9.76** |
+| judge validation, three rounds | — | ~$2.34 |
+
+The whole project, including the discarded runs from before the model was added to the run
+path, came in under $15.
+
+Two things keep this down. Prompt caching was wired in from the first run rather than added
+later — the system prompt is Skills and tool schemas, static across every turn, and cache
+reads bill at roughly a tenth of input. On the triage sweep 857k of the 1.19M input tokens
+were cache reads, which is 72%.
+
+And the triage sweep stops once the union is declared, at turn four of thirteen. That is why
+the headline metric across 30 runs costs $1.49 while the six deep runs that verify the chain
+behind it cost $5.83. The metric that gets measured fifteen times a side is the cheap one, by
+construction.
+
+---
+
+## Layout
+
+```
+eval/        config, BizData bridge, provider seam, tool bridge, sandbox, runner
+rubric/      deterministic.py (tier one), judge.py (tier two), rubric.md, validation/
+scorecard/   append-only JSONL store, markdown + PNG report
+scripts/     check_*.py (the gates), run_once, sweep, score, reference_run, validate_judge
+variants/    regression/ — one Skill edit, trigger C removed
+runs/        <variant>/<mode>/<model>/<seed>/ — transcript, pack, artifacts, tool log
+docs/        evidence/, in-a-client-environment.md, recording-script.md
+```
+
+Three scripts are gates rather than features, and they run before anything that costs money:
+`check_bridge.py` (32 assertions — BizData imports, tool schemas, provider reachability),
+`check_sandbox.py` (26 — drives the entire process with no model), and `check_sweeps.py`
+(9 — the two sweeps cannot drift, the regression variant differs in exactly one file).
+
+### The provider seam
+
+`eval/provider.py` exists because Bedrock access on this account was blocked at the account
+level mid-build — `list-foundation-models` reported every model `AUTHORIZED` and every
+`Converse` call returned `Error 002: Access to Bedrock models is not allowed for this
+account`, which is an anti-fraud hold only AWS support can lift
+([`docs/evidence/step-0-bedrock-blocked.txt`](docs/evidence/step-0-bedrock-blocked.txt)).
+
+Rather than stall, the harness grew a provider interface with two implementations. The rest of
+the code writes Anthropic-style messages and knows nothing about either API. Switching is one
+flag. This was a workaround for a blocked account and turned out to be the right shape
+anyway — a client's harness should not be welded to one vendor's inference endpoint.
+
+## Setup
+
+```bash
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
+export BIZDATA_ROOT=../BizData
+export ANTHROPIC_API_KEY=...        # or configure AWS credentials for Bedrock
+scripts/check_bridge.py             # verifies BizData imports and provider reachability
+scripts/check_sandbox.py            # drives the whole process with no model
+```

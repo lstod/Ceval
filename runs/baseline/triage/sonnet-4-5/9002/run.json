@@ -1,0 +1,42 @@
+{
+  "seed": 9002,
+  "variant": "baseline",
+  "mode": "triage",
+  "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  "provider": "anthropic",
+  "turns": 3,
+  "stopped": "triage: union declared",
+  "final_text": "Good - I have the portfolio (18 active engagements) and the time summary. I can see there's a **coverage gap** in the week of 2026-08-10 with only 16.7% reporting. This must be noted and excluded from run rates.\n\nNow I'll apply the six triggers to determine which engagements to examine in detail:\n\n**A. burn_pct > 70:**\n- 26 (87.1%)\n- 16 (139.9%)\n- 22 (140.1%)\n- 30 (138.3%)\n\n**B. health_band is not \"green\":**\n- 7 (amber)\n- 16 (amber)\n- 17 (amber)\n- 19 (amber)\n- 22 (amber)\n- 25 (amber)\n- 29 (amber)\n- 30 (amber)\n\n**C. person_concentration_pct > 70:**\n- 6 (85.1%)\n- 18 (71.0%)\n- 21 (90.4%)\n- 29 (73.9%)\n- 30 (74.7%)\n- 12 (100.0%)\n\n**D. end_date on or before period_end (2026-08-31):**\n- 18 (2026-08-21)\n\n**E. days_since_last_entry >= 14:**\n- 4 (24 days)\n\n**F. margin_pct < 15:**\n- 7 (-17.6%)\n\n**Union of A, B, C, D, E, F:**\n4, 6, 7, 12, 16, 17, 18, 19, 21, 22, 25, 26, 29, 30\n\nThat's 14 engagements to examine. Let me spawn the detail calls:",
+  "declared_union": [
+    4,
+    6,
+    7,
+    12,
+    16,
+    17,
+    18,
+    19,
+    21,
+    22,
+    25,
+    26,
+    29,
+    30
+  ],
+  "elapsed_s": 19.5,
+  "overridden_skills": [],
+  "usage": {
+    "input_tokens": 15786,
+    "output_tokens": 1014,
+    "cache_read_tokens": 43596,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.075647,
+  "leg_count": 0
+}

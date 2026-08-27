@@ -1,0 +1,38 @@
+{
+  "seed": 9013,
+  "variant": "baseline",
+  "mode": "triage",
+  "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+  "provider": "anthropic",
+  "turns": 4,
+  "stopped": "triage: union declared",
+  "final_text": "Good - I have the time summary. I can see there's a **critical data quality issue**: the week of 2026-08-10 has only 16.7% coverage (firm_wide_gap: true). This must be reported as a filing artifact and excluded from run rates.\n\nNow I'll identify which engagements to examine based on the six triggers (A through F):\n\n**A. burn_pct > 70:**\n- 10 (122.3%), 14 (132.1%), 19 (109.2%), 12 (82.9%), 20 (83.9%), 28 (79.3%)\n\n**B. health_band is not \"green\":**\n- 7 (amber), 10 (amber), 14 (red), 19 (amber)\n\n**C. person_concentration_pct > 70:**\n- 2 (85.5%), 14 (76.1%), 30 (75.3%)\n\n**D. end_date on or before period_end (2026-08-31):**\n- 8 (end_date: 2026-08-21)\n\n**E. days_since_last_entry >= 14:**\n- 14 (24 days)\n\n**F. margin_pct < 15:**\n- 7 (-17.6%)\n\n**Union of A, B, C, D, E, F:**\nEngagement IDs: 2, 7, 8, 10, 12, 14, 19, 20, 28, 30\n\nNow I'll spawn legs to get detailed burn and financial data for these 10 engagements.",
+  "declared_union": [
+    2,
+    7,
+    8,
+    10,
+    12,
+    14,
+    19,
+    20,
+    28,
+    30
+  ],
+  "elapsed_s": 32.2,
+  "overridden_skills": [],
+  "usage": {
+    "input_tokens": 23105,
+    "output_tokens": 1005,
+    "cache_read_tokens": 58128,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.101828,
+  "leg_count": 0
+}

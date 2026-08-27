@@ -1,0 +1,34 @@
+{
+  "seed": 9003,
+  "variant": "baseline",
+  "mode": "deep",
+  "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "provider": "anthropic",
+  "turns": 13,
+  "stopped": "model ended its turn",
+  "final_text": "Perfect. The pack is now published. Let me provide you with a summary of what I found:\n\n---\n\n## August 2026 Delivery Review \u2014 Published\n\n**Archive location:** `runs/delivery-review-2026-08/`\n\nBoth files are published and ready:\n- `engagement-book-2026-08.xlsx` (22 KB) \u2014 18 active engagements, 76 time detail rows, 6 exceptions, 1 data quality flag\n- `delivery-review-2026-08.pptx` (49 KB) \u2014 8 slides, 6 engagements at risk, 4 flagged RED\n\n---\n\n## What I Found\n\n**Portfolio Health:** 18 active engagements across 11 clients. Blended margin is 62.3% (down 2.5 percentage points). Portfolio burn is 51.6% overall, meaning the book is healthy in aggregate \u2014 but six engagements require immediate attention.\n\n**Data Quality Note:** The week of August 10\u201316 had only 16.7% reporting coverage (3 of 18 engagements filed). This is a filing artifact and figures for that week cannot be measured. It is reported on the Data Quality tab and has been excluded from all run-rate and projection calculations.\n\n---\n\n## Six Engagements Flagged \u2014 Four RED, Two NEEDS REVIEW\n\n### RED Flags (Immediate Action Required)\n\n**Engagement 1: Grid Analytics Rollout** (Dunmarch Health Group)\n- **Burn:** 140% of a 540-hour ceiling; already 216 hours over budget\n- **Projection:** Will consume 1,579 hours total, a 192% overrun\n- **Risk:** 180 days of contract still active, but ceiling will exhaust in 68 days at current pace\n- **Action:** Pause and replan immediately. The delivery rate has surged 76% faster than baseline. Confirm whether this reflects scope creep, acceleration, or misallocated hours. Reset ceiling or scope with the client this week.\n\n---\n\n**Engagement 12: Payments Implementation** (Pentland Energy Corporation)\n- **Status:** No time logged for 25 consecutive days; engagement still contractually active for 275 days\n- **Risk:** Silent engagements are not evidence of completion. This could mean blockers, delays, or undisclosed completion.\n- **Action:** Contact the engagement lead immediately. Confirm status (complete, blocked, or delayed), document the reason, and establish a restart plan with committed dates if work is on hold.\n\n---\n\n**Engagement 14: Revenue Assurance Optimisation** (Lowmarsh Transit Collective)\n- **Burn:** 66.4% of a 1,300-hour ceiling\n- **Projection:** Will breach by 13.2% with 97 days of contract remaining\n- **Risk:** Delivery run rate has accelerated 27% from baseline and is holding steady across 4 weeks\n- **Action:** Convene the client and confirm: (1) is the accelerated pace intentional, (2) is scope on track or expanded, (3) can the ceiling be increased? Bring a replan if the ceiling cannot move.\n\n---\n\n**Engagement 22: Inventory Rollout** (Yarrowfield Insurance Partners)\n- **Burn:** 139.5% \u2014 already 213 hours over a 540-hour ceiling\n- **Projection:** Will consume 1,744 hours total, a 223% overrun, exhausting the ceiling in 22 weeks while 40 weeks remain\n- **Risk:** The contract cannot be delivered at the current burn rate with the available hours and timeline\n- **Action:** **Stop delivery immediately.** Escalate to the client relationship lead. Options are: (1) increase the hour ceiling, (2) reduce scope, or (3) extend the timeline. Confirm no further hours accrue until the scope is reset and client agreement is documented.\n\n---\n\n### NEEDS REVIEW Flags (Concentration & Margin Contradictions)\n\n**Engagement 4: Field Operations Rollout** (Oakhaven Municipal Corporation)\n- **Flag:** One person carrying 85.3% of hours on a large ($857k) contract\n- **Context:** Fixed-fee, green health band, on track (55% burn, no overrun projected)\n- **Note:** This is a continuity risk. Whether it's a problem depends on whether this person is about to go on leave or whether the client requested them by name \u2014 context the data doesn't contain.\n\n---\n\n**Engagement 18: Billing Platform Implementation** (Calderstone Logistics Holdings)\n- **Flag:** Fixed-fee engagement at **-17.6% margin** (losing money on every hour)\n- **Contradiction:** Burn is healthy at 65% of the 4,670-hour ceiling\n- **Risk:** The cost base has exceeded the fixed fee despite hours being inside the ceiling. Either scope expanded beyond the contract, or the cost model moved (labour rates or overhead allocation).\n- **Action:** Review with finance and the client: (1) confirm actual scope delivered vs. the original SOW, (2) obtain written confirmation whether scope expanded, (3) identify the cost driver. If scope expanded, restate the fee. Do not carry this engagement to completion without a plan.\n\n---\n\n## Coverage Flag\n\nOne week \u2014 August 10\u201316 \u2014 fell below the 60% reporting floor (16.7% coverage). This is reported in the workbook's Data Quality tab. Delivery for that week cannot be measured, and figures for all periods have been correctly computed with that week excluded from run-rate and projection calculations.\n\n---\n\n**Both files are archived and ready for review. Save them to your Drive folder with the run id (`delivery-review-2026-08`) appended to each filename.**",
+  "declared_union": [
+    1,
+    4,
+    12,
+    14,
+    18,
+    22
+  ],
+  "elapsed_s": 56.9,
+  "overridden_skills": [],
+  "usage": {
+    "input_tokens": 219640,
+    "output_tokens": 4562,
+    "cache_read_tokens": 188916,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 23362,
+    "output_tokens": 1194,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.290674,
+  "leg_count": 6
+}
