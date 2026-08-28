@@ -205,3 +205,21 @@ Stated rather than left as a silent gap:
 - **The judge's own criteria are not weighted.** Every criterion counts once. Weighting would
   need evidence about which failures cost most in practice, and inventing weights would be
   the harness asserting an opinion it has not earned.
+
+## Six criteria that could move into the product
+
+Not a rubric gap, but it belongs next to the tiering rule, because it is the same question
+asked from the other side: *which of these could BizData check for itself?*
+
+The test is the one that decides tier one from tier two, with the fixtures taken away — **can
+the server answer it from data it already holds, without knowing the right answer in advance?**
+Order of operations, exception-row integrity, run-id discipline, banned vocabulary, no computed
+percentage, and structural completeness all pass it. Everything anchored to
+`anchors_for(seed)` fails it, which is most of what makes the headline worth having.
+
+BizData ships `self-check.md` for this and no validator tool, and `check_pack.check_workbook`
+takes `anchors` — so the deterministic checker was kept out of the plugin on exactly this
+reasoning. The argument for a `validate_pack` tool is not that the checks would be better; it
+is that the server would answer them instead of the model that made the mistake.
+
+Written up as a variant worth measuring in the README's *What I would do next*.

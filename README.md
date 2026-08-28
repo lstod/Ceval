@@ -302,6 +302,82 @@ engagements get looked at.
 
 ---
 
+## What to do next
+
+Four threads, in the order I would pick them up.
+
+### A `validate_pack` tool, measured as a third variant
+
+BizData ships six MCP tools and no validator. What it does ship is
+`house-format/assets/self-check.md` — 24 questions in prose, applied by the agent to its own
+work. The deterministic checker, `scripts/check_pack.py`, was deliberately kept out of the
+plugin, and the reason is visible in its signature: `check_workbook(path, pack, anchors,
+checks)` takes **anchors**. It needs to know the right answer in advance, and production does
+not have one.
+
+That line is worth stating precisely, because it decides what can and cannot move in-product:
+
+> Ceval's strongest criteria compare the run against `anchors_for(seed)` — what the seed
+> generator planted. In production those do not exist. Not knowing which engagement is the
+> concentrated one is the entire point of running the review. The headline metric and the A/B
+> are possible *because* of fixtures, and cannot move into the workflow at any price.
+
+But a real subset can, and the test for membership is clean: **can the server answer it from
+data it already holds, without knowing the right answer in advance?** Six criteria qualify:
+
+| criterion | how the server answers it without ground truth |
+|---|---|
+| order of operations | every call is logged against a `run_id`; ordering is a fact about the log |
+| exception-row integrity | hash the rows `classify.py` wrote, compare at publish |
+| run-id discipline | one id per run, never left to the server to invent |
+| banned vocabulary | 21 words, a regex over the artifact |
+| no computed percentage | any percentage no tool returned |
+| structural completeness | five tabs in order, every engagement has a row, unexamined cells blank |
+
+The case for making these a tool rather than leaving them in `self-check.md` is not that the
+checks are better — the rubric already runs all six. It is **who answers them**. Prose
+self-check is applied by the same model, in the same context, holding the beliefs that
+produced the output. Haiku is the demonstration: it wrote "Now I'll identify engagements to
+examine using the six triggers" and then never wrote them. Asked whether it had, it would say
+yes. A checker that shares the agent's context inherits the agent's blind spots; a tool that
+reads the server's own log does not.
+
+Two things keep this honest:
+
+- **It is a product improvement to BizData, not an eval improvement to Ceval.** It makes the
+  workflow more robust. It does not make the measurement better, and it removes nothing from
+  the harness.
+- **The evaluator still has to sit outside it.** Adding a validator creates a *new* workflow —
+  one where the agent can call a checker — and that raises new questions: does it call it, does
+  it act on what comes back, does it start leaning on the validator instead of doing the triage
+  properly? Embedding the evaluator only moves the boundary.
+
+Which is why this belongs here rather than in a design document: it is a variant. Build
+`validate_pack`, run it as a third arm across the same 15 seeds, and see whether the
+examine-union numbers move. Roughly $1.50 and an afternoon. A Skill edit that makes things
+worse is a good control; a tool addition that measurably makes things *better* is the thing a
+client actually wants to buy.
+
+### A held-out set for the judge
+
+93% agreement is in-sample — the criterion prompts were revised four times against the same 15
+pairs. A set of pairs never used for tuning would give a number worth quoting.
+
+### Sonnet triage with Haiku legs
+
+The Haiku gate found the failure is entirely in triage; its fan-out legs were clean on all
+three seeds. `RUNNER` and `LEG_MODEL` are already separate settings, so the cheapest correct
+configuration is measurable rather than assumed.
+
+### One same-seed Cowork run
+
+BizData's two real Cowork runs were on seed 42, not on any fixture seed, so the fidelity claim
+currently rests on matching *call ordering* rather than a same-seed artifact diff. One manual
+run on seed 9001, diffed against the stored serial run, would close that. However, it
+needs the AWS-hosted server up and the plugin reinstalled.
+
+---
+
 ## Cost
 
 Measured, not estimated. Every figure below is from `scorecard/scorecard.md`, which totals the
