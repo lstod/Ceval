@@ -114,11 +114,15 @@ def require_service_caller() -> int:
     resolved caller, not the requested one, so a log that says Ceval read as -1 is evidence
     rather than intent.
     """
-    person_id, kind = service_caller()
-    if kind != "service" or person_id is None:
+    hint = "Is the BizData checkout, and the seed loaded from it, one that scopes by caller?"
+    try:
+        person_id, kind = service_caller()
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(f"BizData could not resolve {SERVICE_PRINCIPAL}: {exc}. {hint}") from exc
+    if kind != "service" or person_id != -1:
         raise RuntimeError(
-            f"BizData resolves {SERVICE_PRINCIPAL} to person {person_id}, kind {kind}; a run "
-            f"under it would score an empty portfolio. Is the loaded seed from a scoped BizData?"
+            f"BizData resolves {SERVICE_PRINCIPAL} to person {person_id}, kind {kind}, not the "
+            f"service principal -1; a run under it would score an empty portfolio. {hint}"
         )
     print(f"bizdata: {SERVICE_PRINCIPAL} resolved to person {person_id} ({kind})", file=sys.stderr)
     return person_id
