@@ -15,6 +15,7 @@ itself instead of with the process.
 
 from __future__ import annotations
 
+import os
 import sys
 from typing import Any
 
@@ -35,13 +36,32 @@ for path in (BIZDATA_ROOT, BIZDATA_ROOT / "scripts"):
 # Import order matters here in one respect: `server.app` reads the environment at import
 # time to decide whether authentication is on. Ceval never wants it -- the in-memory client
 # does not carry a token and there is no Cognito on a laptop -- so anything that sets
-# BIZDATA_AUTH_MODE must not leak into this process. It is not defended against here because
-# the failure is loud (every call 401s) rather than quiet.
+# BIZDATA_AUTH must not leak into this process. Since BizData scoped its reads that failure
+# is quiet rather than loud: with auth on the caller comes from a token the in-memory client
+# never sends, every read returns nothing, and a run scores an empty portfolio. So it is
+# refused below, straight after the import that decides it.
+#
+# BizData scopes every read to a caller and returns nothing without one. With auth off the
+# caller is BIZDATA_DEV_PRINCIPAL, and Ceval reads as `ceval-reviewer`, a service principal
+# with access to every engagement, because the reviewer it stands in for sees the whole
+# portfolio. Assigned outright rather than defaulted: BizData's own harnesses default the
+# same variable to `bizdata-checks`, and a run scored under the wrong principal would still
+# look like a run.
+SERVICE_PRINCIPAL = "ceval-reviewer"
+os.environ["BIZDATA_DEV_PRINCIPAL"] = SERVICE_PRINCIPAL
+print(f"bizdata: reading as service principal {SERVICE_PRINCIPAL}", file=sys.stderr)
+
 from mcp import Client  # noqa: E402
 
-from server import toollog  # noqa: E402
+from server import auth, db, toollog  # noqa: E402
 from server.app import mcp  # noqa: E402
 from server.tools import READ_TOOLS, RUN_TOOLS, WRITE_TOOLS  # noqa: E402
+
+if auth.enabled():
+    raise RuntimeError(
+        "BIZDATA_AUTH is on in the Ceval process. The in-memory client carries no token, so "
+        "every BizData read would come back empty. Unset it."
+    )
 
 # BizData's own harness framework. Reused rather than rewritten: `Checks` collects every
 # assertion so a failure reports the other nine too, and `report` prints them in the format
@@ -60,18 +80,52 @@ __all__ = [
     "Client",
     "READ_TOOLS",
     "RUN_TOOLS",
+    "SERVICE_PRINCIPAL",
     "WRITE_TOOLS",
     "anchors_for",
     "compare_workbooks",
     "examine",
     "mcp",
     "report",
+    "require_service_caller",
     "reseed",
+    "service_caller",
     "skill_text",
     "toollog",
 ]
 
 SKILLS = ("assemble-delivery-pack", "house-format", "scope-escalation")
+
+
+def service_caller() -> tuple[int | None, str | None]:
+    """The (person_id, kind) BizData resolves Ceval's principal to in the loaded seed.
+
+    Asked of the database rather than assumed, because a principal missing from
+    `principal_map` fails closed to no rows at all, and every score after that would be a
+    score of an empty portfolio.
+    """
+    return db.resolve_caller()
+
+
+def require_service_caller() -> int:
+    """Stop the run unless the loaded seed resolves Ceval's principal to a service caller.
+
+    Called after every reseed by the scripts that score runs. The line it prints is the
+    resolved caller, not the requested one, so a log that says Ceval read as -1 is evidence
+    rather than intent.
+    """
+    hint = "Is the BizData checkout, and the seed loaded from it, one that scopes by caller?"
+    try:
+        person_id, kind = service_caller()
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(f"BizData could not resolve {SERVICE_PRINCIPAL}: {exc}. {hint}") from exc
+    if kind != "service" or person_id != -1:
+        raise RuntimeError(
+            f"BizData resolves {SERVICE_PRINCIPAL} to person {person_id}, kind {kind}, not the "
+            f"service principal -1; a run under it would score an empty portfolio. {hint}"
+        )
+    print(f"bizdata: {SERVICE_PRINCIPAL} resolved to person {person_id} ({kind})", file=sys.stderr)
+    return person_id
 
 
 def skill_text(name: str) -> str:

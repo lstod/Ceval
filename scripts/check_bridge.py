@@ -36,11 +36,13 @@ from eval.bizdata import (  # noqa: E402
     Client,
     READ_TOOLS,
     RUN_TOOLS,
+    SERVICE_PRINCIPAL,
     anchors_for,
     mcp,
     report,
     reseed,
     self_check_text,
+    service_caller,
     skill_text,
     toollog,
 )
@@ -62,6 +64,19 @@ EXPECTED_TOOLS = {
 async def check_bizdata(checks: Checks, reseed_first: bool) -> None:
     if reseed_first:
         reseed(SEED, config.DSN)
+
+    # A failure here is a failed check rather than a traceback, so the rest of the report
+    # still prints: against an unscoped BizData there is no resolver at all.
+    try:
+        person_id, kind = service_caller()
+        detail = f"person_id {person_id}, kind {kind}"
+    except Exception as exc:  # noqa: BLE001
+        person_id, kind, detail = None, None, f"{type(exc).__name__}: {exc}"
+    checks.add(
+        f"BizData resolves {SERVICE_PRINCIPAL} as the service caller",
+        kind == "service" and person_id == -1,
+        detail,
+    )
 
     anchors = anchors_for(SEED)
 
