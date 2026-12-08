@@ -36,8 +36,10 @@ for path in (BIZDATA_ROOT, BIZDATA_ROOT / "scripts"):
 # Import order matters here in one respect: `server.app` reads the environment at import
 # time to decide whether authentication is on. Ceval never wants it -- the in-memory client
 # does not carry a token and there is no Cognito on a laptop -- so anything that sets
-# BIZDATA_AUTH must not leak into this process. It is not defended against here because
-# the failure is loud (every call 401s) rather than quiet.
+# BIZDATA_AUTH must not leak into this process. Since BizData scoped its reads that failure
+# is quiet rather than loud: with auth on the caller comes from a token the in-memory client
+# never sends, every read returns nothing, and a run scores an empty portfolio. So it is
+# refused below, straight after the import that decides it.
 #
 # BizData scopes every read to a caller and returns nothing without one. With auth off the
 # caller is BIZDATA_DEV_PRINCIPAL, and Ceval reads as `ceval-reviewer`, a service principal
@@ -51,9 +53,15 @@ print(f"bizdata: reading as service principal {SERVICE_PRINCIPAL}", file=sys.std
 
 from mcp import Client  # noqa: E402
 
-from server import db, toollog  # noqa: E402
+from server import auth, db, toollog  # noqa: E402
 from server.app import mcp  # noqa: E402
 from server.tools import READ_TOOLS, RUN_TOOLS, WRITE_TOOLS  # noqa: E402
+
+if auth.enabled():
+    raise RuntimeError(
+        "BIZDATA_AUTH is on in the Ceval process. The in-memory client carries no token, so "
+        "every BizData read would come back empty. Unset it."
+    )
 
 # BizData's own harness framework. Reused rather than rewritten: `Checks` collects every
 # assertion so a failure reports the other nine too, and `report` prints them in the format
@@ -79,6 +87,7 @@ __all__ = [
     "examine",
     "mcp",
     "report",
+    "require_service_caller",
     "reseed",
     "service_caller",
     "skill_text",
@@ -96,6 +105,23 @@ def service_caller() -> tuple[int | None, str | None]:
     score of an empty portfolio.
     """
     return db.resolve_caller()
+
+
+def require_service_caller() -> int:
+    """Stop the run unless the loaded seed resolves Ceval's principal to a service caller.
+
+    Called after every reseed by the scripts that score runs. The line it prints is the
+    resolved caller, not the requested one, so a log that says Ceval read as -1 is evidence
+    rather than intent.
+    """
+    person_id, kind = service_caller()
+    if kind != "service" or person_id is None:
+        raise RuntimeError(
+            f"BizData resolves {SERVICE_PRINCIPAL} to person {person_id}, kind {kind}; a run "
+            f"under it would score an empty portfolio. Is the loaded seed from a scoped BizData?"
+        )
+    print(f"bizdata: {SERVICE_PRINCIPAL} resolved to person {person_id} ({kind})", file=sys.stderr)
+    return person_id
 
 
 def skill_text(name: str) -> str:

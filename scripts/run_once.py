@@ -24,7 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from eval import config, provider as provider_mod  # noqa: E402
-from eval.bizdata import reseed  # noqa: E402
+from eval.bizdata import require_service_caller, reseed  # noqa: E402
 from eval.runner import Runner, persist  # noqa: E402
 
 MODELS = {"haiku": config.HAIKU, "sonnet": config.SONNET}
@@ -87,6 +87,7 @@ def main() -> int:
 
     if not args.no_reseed:
         reseed(args.seed, config.DSN)
+    require_service_caller()
 
     if args.keep:
         args.keep.mkdir(parents=True, exist_ok=True)

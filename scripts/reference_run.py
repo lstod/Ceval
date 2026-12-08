@@ -36,7 +36,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from eval import config  # noqa: E402
-from eval.bizdata import Client, examine, mcp, reseed, toollog  # noqa: E402
+from eval.bizdata import Client, examine, mcp, require_service_caller, reseed, toollog  # noqa: E402
 from eval.bridge import ToolBridge  # noqa: E402
 from eval.runner import RunResult, persist  # noqa: E402
 from eval.sandbox import Sandbox  # noqa: E402
@@ -149,6 +149,7 @@ def main() -> int:
     for seed in seeds:
         if not args.no_reseed:
             reseed(seed, config.DSN)
+        require_service_caller()
         with tempfile.TemporaryDirectory() as tmp:
             result = asyncio.run(drive(seed, Path(tmp)))
         print(

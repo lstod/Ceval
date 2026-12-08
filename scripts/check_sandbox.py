@@ -29,7 +29,17 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from eval import config, skills  # noqa: E402
-from eval.bizdata import Checks, Client, anchors_for, examine, mcp, report, reseed, toollog  # noqa: E402
+from eval.bizdata import (  # noqa: E402
+    Checks,
+    Client,
+    anchors_for,
+    examine,
+    mcp,
+    report,
+    require_service_caller,
+    reseed,
+    toollog,
+)
 from eval.bridge import LEG_TOOLS, ORCHESTRATOR_TOOLS, ToolBridge  # noqa: E402
 from eval.sandbox import Sandbox, specs as sandbox_specs  # noqa: E402
 
@@ -270,6 +280,7 @@ def main() -> int:
 
     if not args.no_reseed:
         reseed(SEED, config.DSN)
+    require_service_caller()
 
     checks = Checks(SEED)
     if args.keep:
