@@ -6,6 +6,7 @@ import contextlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -213,6 +214,90 @@ def first_freeze_commit(root: Path, mp) -> None:
 
     added = git(root, "log", "--diff-filter=A", "--format=%H", "--", heldout.FREEZE).split()
     mp.setattr(heldout, "FIRST_FREEZE_COMMIT", added[0] if len(added) == 1 else "0" * 40)
+
+
+SCORED_AT = "2030-01-01T00:00:00Z"
+SCORED_AT_2 = "2030-06-01T00:00:00Z"
+# A `verdicts` string json.loads rejects, shaped like h-025's: a stray `)` after the first object.
+GARBLED = (
+    '[{"criterion": "judge.x", "passed": true, "reason": "met", "quotation": "a span"}),'
+    '{"criterion": "judge.y", "passed": true, "reason": "met", "quotation": "a span"}]'
+)
+
+
+class Fake:
+    """A provider that passes every criterion in its prompt, except on the call numbers in `fails`
+    (from 1), which fail every one. `send` is how the verdicts travel: "list", "string" (the list
+    as JSON text), "garbled" (`GARBLED`) or "text" (no tool use at all); `sends` overrides it for
+    given call numbers. With `fail_after=N`, call N+1 raises as a provider error would."""
+
+    name = "fake"
+
+    def __init__(self, send: str = "list", sends: dict[int, str] | None = None, fail_after: int | None = None,
+                 fails=()):
+        self.send, self.sends, self.fail_after, self.fails = send, sends or {}, fail_after, set(fails)
+        self.calls = 0
+
+    def converse(self, *, model, system, messages, tools=None, max_tokens=4096, temperature=0.0, force_tool=None):
+        from eval import provider
+
+        self.calls += 1
+        if self.fail_after is not None and self.calls > self.fail_after:
+            raise RuntimeError("the provider failed")
+        prompt = messages[0]["content"][0]["text"]
+        criteria = re.findall(r"^## (judge\.\S+)$", prompt, re.M)
+        verdicts = [{"criterion": c, "passed": self.calls not in self.fails, "reason": "met", "quotation": "a span"}
+                    for c in criteria]
+        usage = provider.Usage(input_tokens=1000, output_tokens=100)
+        send = self.sends.get(self.calls, self.send)
+        if send == "text":
+            return provider.Reply(text="no tool use", tool_uses=[], usage=usage)
+        value = {"list": verdicts, "string": json.dumps(verdicts), "garbled": GARBLED}[send]
+        return provider.Reply(text="", tool_uses=[provider.ToolUse(id="t", name="score", input={"verdicts": value})],
+                              usage=usage)
+
+
+def finish_first(root: Path) -> None:
+    """Score the first freeze with a `Fake`, then agree, committing each, on a labelled staged
+    repository at heldout.ROOT. No docs: callers that need them write their own."""
+    import pytest
+
+    from eval import provider
+    from rubric.validation import heldout
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(provider, "get", lambda name=None: Fake())
+        mp.setattr(heldout, "utc_now", lambda: SCORED_AT)
+        heldout.score()
+    commit(root, "judge", heldout.JUDGE_LOG)
+    heldout.agree()
+    commit(root, "agreement", heldout.AGREEMENT)
+
+
+def fixed_judge() -> bytes:
+    """This checkout's rubric/judge.py: the first freeze's bytes but for the reply-reading statement."""
+    return (CEVAL / "rubric" / "judge.py").read_bytes()
+
+
+def stage_second(root: Path, mp, *, freeze: bool = True) -> str:
+    """Take a repository whose first freeze is finished on `judge-heldout` (heldout.ROOT and
+    heldout.JUDGE_ROOT point at it) to a second freeze, as on the real branch: `main` moves to a
+    merge of `judge-heldout` built with commit-tree, the anchors are patched through `mp`, a
+    `judge-verdicts-string` branch commits the parse fix alone, then, with `freeze`, `freeze
+    --second` is run and its file committed alone. Returns the fix commit."""
+    from rubric.validation import heldout
+
+    tip = git(root, "rev-parse", "judge-heldout")
+    merge = git(root, "commit-tree", f"{tip}^{{tree}}", "-p", "main", "-p", tip, "-m", "merge judge-heldout")
+    git(root, "branch", "-f", "main", merge)
+    git(root, "checkout", "-q", "-b", "judge-verdicts-string", "main")
+    _anchors(root, merge, mp)
+    (root / "rubric" / "judge.py").write_bytes(fixed_judge())
+    fix = commit(root, "the parse fix", "rubric/judge.py")
+    if freeze:
+        heldout.freeze_second()
+        commit(root, "second freeze", heldout.FREEZE_2)
+    return fix
 
 
 def _anchors(root: Path, merge: str, mp) -> None:

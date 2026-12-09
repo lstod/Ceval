@@ -361,6 +361,81 @@ def freeze(ruling: str | None = None) -> dict[str, Any]:
     return {"judge_sha": sha, "judge_model": record["judge_model"], "files": record["files"]}
 
 
+STATEMENT = ("This judge scores the same 32 held-out pairs once. Its figure is reported as measured, whatever it "
+             "is, beside 29/32 under judge sha b0ad73508a41, and is never re-run.")
+SECOND_RULING = ("judge-verdicts-string Gate 1, gate-keeper efe8ab02, 2026-12-09: a narrow, disclosed exception "
+                 "to the judge-heldout non-goal")
+PLANNED_USD = "about 1.06-1.10"
+FREEZE_NAME = re.compile(r"heldout-freeze(-[^/]*)?\.json")
+
+
+def freeze_files() -> list[str]:
+    """Every `rubric/validation/heldout-freeze*.json`, tracked or in the working tree."""
+    tracked = _names("ls-files", "--", f"{VALIDATION}/")
+    present = [p.relative_to(ROOT).as_posix() for p in path(VALIDATION).glob("heldout-freeze*.json")]
+    return sorted({p for p in tracked + present if FREEZE_NAME.fullmatch(p.rsplit("/", 1)[-1])})
+
+
+def freeze_second() -> dict[str, Any]:
+    """Write heldout-freeze-2.json once: the parse-fixed judge's sha and the statement that its one
+    scoring is reported whatever it gives, before any provider call. Writes nothing when it refuses."""
+    others = [p for p in freeze_files() if p != FREEZE]
+    if others:
+        raise Refused(f"{others[0]} exists; there are exactly two freezes")
+    if not path(FREEZE).exists():
+        raise Refused(f"{FREEZE} is missing; there is no first freeze to re-score beside")
+    if config.JUDGE != FROZEN_MODEL:
+        raise Refused(f"config.JUDGE is {config.JUDGE!r}; the held-out set is for {FROZEN_MODEL!r}")
+    first = frozen(FIRST)
+    sha = judge_sha()
+    if sha == first["judge_sha"]:
+        raise Refused(f"judge sha {sha[:12]} is the first freeze's; there is no parse fix to freeze")
+    try:
+        fix = fix_commit()
+        check_parse_fix_only()
+    except CheckFailed as exc:
+        raise Refused(str(exc)) from exc
+    dirty = subprocess.run(["git", "diff", "--quiet", "HEAD", "--", JUDGE_PY, "eval/provider.py",
+                            "rubric/deterministic.py"], cwd=JUDGE_ROOT, capture_output=True)
+    if dirty.returncode != 0:
+        raise Refused("rubric/judge.py, eval/provider.py or rubric/deterministic.py differs from HEAD; "
+                      "commit the bytes the sha covers first")
+    for rel in (JUDGE_LOG_2, CRASHES_2):
+        if path(rel).exists():
+            raise Refused(f"{rel} exists before the second freeze")
+    if not path(AGREEMENT).exists():
+        raise Refused(f"{AGREEMENT} is missing; the first figure is not published")
+    done = _git("merge-base", "main", "HEAD", check=False)
+    branch_base = done.stdout.strip()
+    if done.returncode != 0 or not branch_base or not _ancestor(FIRST_MERGE, branch_base):
+        raise Refused(f"git merge-base main HEAD ({branch_base[:12] or 'none'}) does not contain FIRST_MERGE "
+                      f"{FIRST_MERGE[:12]}")
+
+    doc = judge_doc()
+    agreed = json.loads(path(AGREEMENT).read_text())["judge_vs"]["consensus"]["agreement"]
+    record = {
+        "freeze": 2,
+        "judge_sha": sha,
+        "judge_model": doc["judge_model"],
+        "files": sorted(doc["files"]),
+        "source": sorted(doc["source"]),
+        "frozen_at": utc_now(),
+        "base_commit": head(),
+        "branch_base": branch_base,
+        "first_freeze": {"path": FREEZE, "commit": FIRST_FREEZE_COMMIT, "judge_sha": first["judge_sha"],
+                         "agreement": AGREEMENT, "published_in": FIRST_MERGE, "figure": f"{agreed['k']}/{agreed['n']}"},
+        "fix_commit": fix,
+        "fix_parent_sha": judge_sha_at(_git("rev-parse", f"{fix}^").stdout.strip(), first),
+        "ruling": SECOND_RULING,
+        "statement": STATEMENT,
+        "planned": {"calls": len(needed_calls()), "usd": PLANNED_USD},
+        "in_sample_no_verdict": first["in_sample_no_verdict"],
+        "no_verdict_ruling": first["no_verdict_ruling"],
+    }
+    path(FREEZE_2).write_text(json.dumps(record, indent=2) + "\n")
+    return {"judge_sha": sha, "judge_model": record["judge_model"], "files": record["files"], "fix_commit": fix}
+
+
 def frozen(which: Freeze = FIRST) -> dict[str, Any]:
     target = path(which.freeze)
     if not target.exists():

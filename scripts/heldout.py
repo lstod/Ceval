@@ -2,6 +2,7 @@
 """Measure the judge on a held-out labelled set, one step per subcommand.
 
     scripts/heldout.py freeze [--ruling REF]     freeze the judge before any held-out run exists
+    scripts/heldout.py freeze --second           freeze the parse-fixed judge before its one re-score
     scripts/heldout.py mark --seeds 9016 9017    fence the new deep runs off from score.py
     scripts/heldout.py dryrun                    the pool, the floors, and whether seed 9018 is needed
     scripts/heldout.py build                     select the set and write it with its sha, once
@@ -33,6 +34,11 @@ from rubric.validation import heldout  # noqa: E402
 
 
 def _freeze(args: argparse.Namespace) -> int:
+    if args.second:
+        if args.ruling is not None:
+            raise heldout.Refused("--ruling is for the first freeze; the second freeze records its own ruling")
+        print(json.dumps(heldout.freeze_second()))
+        return 0
     print(json.dumps(heldout.freeze(args.ruling)))
     return 0
 
@@ -100,6 +106,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("freeze", help="write heldout-freeze.json")
     p.add_argument("--ruling", default=None, help="run-log reference of a gate ruling on missing verdicts")
+    p.add_argument("--second", action="store_true",
+                   help="write heldout-freeze-2.json for the parse-fixed judge, before its one re-score")
     p.set_defaults(handler=_freeze)
 
     p = sub.add_parser("mark", help="write the HELDOUT marker into each new source run")
