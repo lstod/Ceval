@@ -29,6 +29,7 @@ import sys
 import types
 from datetime import datetime, timezone
 from pathlib import Path
+from statistics import NormalDist
 from typing import Any
 
 from eval import config
@@ -215,6 +216,51 @@ def freeze_gate() -> dict[str, Any]:
     if record.get("in_sample_no_verdict", 0) > 0 and not record.get("no_verdict_ruling"):
         raise Refused(f"{FREEZE} records in-sample missing verdicts and no ruling")
     return record
+
+
+# --- statistics -------------------------------------------------------------------------------
+
+# The two-sided 95% normal quantile, 1.959964 to six places. The exact value rather than the
+# rounded one, because the rounding alone moves an interval end by about 2e-9 and scipy's
+# Wilson interval, the cross-check, uses the exact quantile.
+Z95 = NormalDist().inv_cdf(0.975)
+
+
+def kappa(a: list[bool], b: list[bool]) -> float | None:
+    """Cohen's kappa for two binary raters, with raas's convention for the degenerate case.
+
+    When both raters are constant and equal, expected agreement is 1 and the formula divides by
+    zero; kappa is then 1.0 if they agree everywhere, else 0.0.
+    """
+    if not a:
+        return None
+    n = len(a)
+    po = sum(x == y for x, y in zip(a, b)) / n
+    pa, pb = sum(a) / n, sum(b) / n
+    pe = pa * pb + (1 - pa) * (1 - pb)
+    if pe >= 1.0:
+        return 1.0 if po == 1.0 else 0.0
+    return round((po - pe) / (1 - pe), 6)
+
+
+def wilson(k: int, n: int, z: float = Z95) -> list[float] | None:
+    """The Wilson score interval for k successes in n, unrounded. None when there is no n.
+
+    Wilson rather than the normal approximation because the rates here sit near 1 on n of 30
+    or so, where the normal interval runs past 1 and is too narrow on the side that matters.
+    """
+    if n == 0:
+        return None
+    p = k / n
+    centre = p + z * z / (2 * n)
+    spread = z * (p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5
+    denom = 1 + z * z / n
+    return [max(0.0, (centre - spread) / denom), min(1.0, (centre + spread) / denom)]
+
+
+def consensus(a: bool, b: bool) -> bool | None:
+    """The two labellers' shared label, or None for a tie. Two raters have no majority."""
+    return a if a == b else None
 
 
 # --- the source runs --------------------------------------------------------------------------
