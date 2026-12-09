@@ -407,7 +407,8 @@ usage recorded on each run rather than an estimate written by hand.
 | judge validation, three rounds, Sonnet 4.5 | — | ~$2.34 |
 | judge validation, Sonnet 5.5, one round | — | $0.67 |
 
-Everything above the Sonnet 5.5 row was spent on Sonnet 4.5. That project, including the
+Everything above the Sonnet 5.5 row was spent before the model change, on Sonnet 4.5 and
+Haiku 4.5. That project, including the
 discarded runs from before the model was added to the run path, came in under $15; the move
 to Sonnet 5.5 added $0.68, itemised in
 [`docs/evidence/step-q4-model-swap.md`](docs/evidence/step-q4-model-swap.md).
