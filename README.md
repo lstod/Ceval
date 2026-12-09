@@ -466,8 +466,14 @@ Against a 14/15 baseline it fires at 9/15 or lower:
 |---|---|---|---|---|---|---|---|---|
 | p | 0.7586 | 0.5 | 0.2989 | 0.1648 | 0.08429 | **0.04004** | 0.01759 | 0.007096 |
 
-The Holm thresholds over 12 guards run from 0.004167 up to 0.05. A guard that moves alone faces
-0.004167: from 15/15 it fires at 8/15 (p 0.003161) but not 9/15 (p 0.008429); from 14/15 at
+Holm sorts the 12 guard p-values ascending and rejects while the k-th smallest is below
+0.05/(12 - k + 1), stopping at the first that is not:
+
+| Holm rank | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| threshold | 0.004167 | 0.004545 | 0.005 | 0.005556 | 0.00625 | 0.007143 | 0.008333 | 0.01 | 0.0125 | 0.01667 | 0.025 | 0.05 |
+
+A guard that moves alone faces 0.004167: from 15/15 it fires at 8/15 (p 0.003161) but not 9/15 (p 0.008429); from 14/15 at
 6/15 but not 7/15; from 13/15 at 5/15 but not 6/15. With matched arms the headline fires by
 chance at most about 2.2% of the time, and a lone guard at most 0.16%. Against a fixed 15/15
 baseline, a variant whose true rate is 0.8 is caught 35% of the time, 0.7 70%, 0.6 91%.
