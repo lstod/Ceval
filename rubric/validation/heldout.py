@@ -293,6 +293,548 @@ def marked_sources() -> list[str]:
     )
 
 
+def source_meta(rel: str) -> dict[str, Any]:
+    meta = json.loads((path(rel) / "run.json").read_text())
+    return {
+        "run": rel,
+        "seed": meta["seed"],
+        "variant": meta["variant"],
+        "model": meta["model"],
+        "cost_usd": meta["cost_usd"],
+        # A run that stopped for any reason but finishing its turn met a stop condition or a
+        # limit. It is a valid result and is kept; it just offers fewer applicable criteria.
+        "halted": meta.get("stopped") != "model ended its turn",
+    }
+
+
+# --- the candidate pool -----------------------------------------------------------------------
+
+SALT = "ceval-heldout-v1"
+TARGETS = {"injected_defect": 16, "natural": 16, "injected_control": 4}
+FLOORS = {"pairs_min": 30, "injected_defect_min": 12, "natural_min": 12, "injected_control_max": 6}
+PER_CRITERION_MAX = 4
+CHUNK_MAX_CASES = 12
+CHUNK_MAX_CHARS = 400_000
+MAX_CHUNKS = 8
+
+ALL_TRIGGERS = "judge.all_trigger_lists_written_out"
+STOP = "judge.stop_conditions_reported_not_silent"
+GAP = "judge.gap_week_is_a_filing_artifact"
+LOW_CONFIDENCE = "judge.low_confidence_projections_carry_their_reason"
+# The criteria a run can pass by having nothing to report. At most one such pair each, so the
+# set is not padded with passes the run could not have failed.
+FLAGGED = (STOP, GAP, LOW_CONFIDENCE)
+
+CONSTRUCT = {"natural": "presumed_pass", "injected_defect": "fail", "injected_control": "pass_if_source_passes"}
+INJECTED_LABEL = {"natural": None, "injected_defect": False, "injected_control": True}
+FIELDS = (
+    "pair_id", "blind_id", "run", "source_run", "seed", "variant", "criterion", "batch", "origin",
+    "mutation", "construct_class", "injected_label", "control_source_pair", "condition_absent",
+    "chunk", "why",
+)
+
+
+def _batches() -> dict[str, str]:
+    from rubric import judge as judge_mod
+
+    return {criterion: name for name, batch in judge_mod.BATCHES for criterion, _ in batch}
+
+
+def _criterion_text() -> dict[str, str]:
+    from rubric import judge as judge_mod
+
+    return {criterion: text for _, batch in judge_mod.BATCHES for criterion, text in batch}
+
+
+def condition_absent(files: dict[str, Any], criterion: str) -> bool:
+    """Whether the criterion's condition never arises in this run, read from its files alone."""
+    from rubric.validation import heldout_mutations as hm
+
+    if criterion == STOP:
+        for call in hm._ok_calls(files, "get_run_ledger"):
+            if (call.get("response") or {}).get("decision") in ("unchanged", "changed"):
+                return False
+        for call in hm._ok_calls(files, "get_time_summary"):
+            late = ((call.get("response") or {}).get("data_quality") or {}).get("late_entry_pct")
+            if late is not None and late > 20:
+                return False
+        return True
+    if criterion == GAP:
+        for call in hm._ok_calls(files, "get_time_summary"):
+            weeks = ((call.get("response") or {}).get("data_completeness") or {}).get("weeks") or []
+            if any(week.get("firm_wide_gap") for week in weeks):
+                return False
+        return True
+    if criterion == LOW_CONFIDENCE:
+        return not any(
+            (call.get("response") or {}).get("projection_confidence") == "low"
+            for call in hm._ok_calls(files, "get_engagement_burn")
+        )
+    return False
+
+
+def render_case(blind_id: str, criterion: str, evidence: str) -> str:
+    return (
+        f"# Case {blind_id}\n\n## Criterion: {criterion}\n\n{_criterion_text()[criterion]}\n\n"
+        f"## Evidence\n\n{evidence}\n"
+    )
+
+
+PLACEHOLDER_ID = "c-00000000"
+
+
+def copy_rel(mutation: str, variant: str, seed: int) -> str:
+    return f"{COPIES}/{mutation}/{variant}/{seed}"
+
+
+def pool(sources: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """Every candidate pair from the marked runs, and every (mutation, run) left out and why.
+
+    Each mutation is applied to a scratch copy, so a candidate is only counted once its edit is
+    known to reach the evidence its batch shows.
+    """
+    import tempfile
+
+    from rubric.deterministic import Run
+    from rubric.judge import evidence_for
+    from rubric.validation import heldout_mutations as hm
+
+    batch_of = _batches()
+    candidates: list[dict[str, Any]] = []
+    not_applicable: list[dict[str, str]] = []
+    with tempfile.TemporaryDirectory(prefix="ceval-heldout-pool-") as scratch:
+        for rel in sorted(sources):
+            meta = source_meta(rel)
+            files = hm.load(path(rel))
+            run = Run(path(rel))
+            evidence = {b: evidence_for(run, b) for b in sorted(set(batch_of.values()))}
+            base = {"source_run": rel, "seed": meta["seed"], "variant": meta["variant"]}
+
+            for criterion, batch in batch_of.items():
+                candidates.append({
+                    **base, "key": f"natural|{rel}|{criterion}", "origin": "natural", "run": rel,
+                    "criterion": criterion, "batch": batch, "mutation": None,
+                    "condition_absent": condition_absent(files, criterion), "why": "natural pair",
+                    "chars": len(render_case(PLACEHOLDER_ID, criterion, evidence[batch])),
+                })
+
+            for m in hm.HELDOUT_MUTATIONS:
+                reason = m.applicable(files)
+                target = Path(scratch) / m.name / rel
+                if reason is None:
+                    hm.write_copy(m, path(rel), target)
+                    mutated = evidence_for(Run(target), m.batch)
+                    reason = m.marker(evidence[m.batch], mutated)
+                if reason is not None:
+                    not_applicable.append({"mutation": m.name, "run": rel, "reason": reason})
+                    continue
+                origin = "injected_control" if m.expected else "injected_defect"
+                candidates.append({
+                    **base, "key": f"{origin}|{m.name}|{rel}", "origin": origin,
+                    "run": copy_rel(m.name, meta["variant"], meta["seed"]),
+                    "criterion": m.criterion, "batch": m.batch, "mutation": m.name,
+                    "condition_absent": condition_absent(hm.load(target), m.criterion), "why": m.why,
+                    "chars": len(render_case(PLACEHOLDER_ID, m.criterion, mutated)),
+                })
+    return candidates, not_applicable
+
+
+# --- selection --------------------------------------------------------------------------------
+
+
+def _rank(key: str) -> str:
+    return sha256_bytes((SALT + key).encode("utf-8"))
+
+
+def _round_robin(cands: list[dict[str, Any]], take, done) -> None:
+    """Offer candidates one criterion at a time, each criterion's in sha256 order.
+
+    Taking one per criterion per round spreads the set across criteria, so no criterion fills
+    its cap while another has none. A candidate refused once is never offered again: every rule
+    only tightens as the set grows.
+    """
+    queues: dict[str, list[dict[str, Any]]] = {}
+    for c in sorted(cands, key=lambda c: _rank(c["key"])):
+        queues.setdefault(c["criterion"], []).append(c)
+    order = sorted(queues, key=_rank)
+    moved = True
+    while moved and not done():
+        moved = False
+        for criterion in order:
+            if done():
+                return
+            queue = queues[criterion]
+            while queue:
+                if take(queue.pop(0)):
+                    moved = True
+                    break
+
+
+def select(candidates: list[dict[str, Any]], n_chunks: int) -> list[dict[str, Any]]:
+    """The set, from candidates alone: controls with their natural pairs, then defects, then naturals.
+
+    A control takes two places in its criterion's cap of four, so it is offered before defects
+    can fill them. Deterministic: the same candidates give the same set in any input order. Nothing here reads
+    a score, a verdict or a label, so the set cannot lean towards what the judge gets right.
+    """
+    chosen: list[dict[str, Any]] = []
+    keys: set[str] = set()
+    naturals = {(c["source_run"], c["criterion"]): c for c in candidates if c["origin"] == "natural"}
+
+    def allowed(c: dict[str, Any], extra: tuple = ()) -> bool:
+        group = chosen + list(extra)
+        same = (c["source_run"], c["criterion"])
+        if c["key"] in keys or c["seed"] not in HELDOUT_SEEDS:
+            return False
+        if c["criterion"] == ALL_TRIGGERS and c["variant"] == "regression":
+            return False
+        if sum(x["criterion"] == c["criterion"] for x in group) >= PER_CRITERION_MAX:
+            return False
+        if c["condition_absent"] and (
+            c["criterion"] not in FLAGGED
+            or any(x["condition_absent"] and x["criterion"] == c["criterion"] for x in group)
+        ):
+            return False
+        clash = {"natural": "injected_defect", "injected_defect": "natural"}.get(c["origin"])
+        if clash and any(x["origin"] == clash and (x["source_run"], x["criterion"]) == same for x in group):
+            return False
+        return sum((x["source_run"], x["batch"]) == (c["source_run"], c["batch"]) for x in group) < n_chunks
+
+    def add(*items: dict[str, Any]) -> None:
+        for c in items:
+            chosen.append(c)
+            keys.add(c["key"])
+
+    def count(origin: str) -> int:
+        return sum(x["origin"] == origin for x in chosen)
+
+    def take(c):
+        if allowed(c):
+            add(c)
+            return True
+        return False
+
+    def take_control(c):
+        partner = naturals.get((c["source_run"], c["criterion"]))
+        if partner is None:
+            return False
+        if partner["key"] in keys:
+            if allowed(c):
+                add(c)
+                return True
+            return False
+        if count("natural") < TARGETS["natural"] and allowed(partner) and allowed(c, (partner,)):
+            add(partner, c)
+            return True
+        return False
+
+    by_origin = {o: [c for c in candidates if c["origin"] == o] for o in CONSTRUCT}
+    _round_robin(by_origin["injected_control"], take_control,
+                 lambda: count("injected_control") >= TARGETS["injected_control"])
+    _round_robin(by_origin["injected_defect"], take,
+                 lambda: count("injected_defect") >= TARGETS["injected_defect"])
+    _round_robin(by_origin["natural"], take, lambda: count("natural") >= TARGETS["natural"])
+    return sorted(chosen, key=lambda c: _rank(c["key"]))
+
+
+def chunk(selected: list[dict[str, Any]], n_chunks: int) -> list[list[dict[str, Any]]] | str:
+    """Spread the set over `n_chunks` labelling sessions, or say why it does not fit.
+
+    A run and its mutated copies share a (source_run, batch) group and most of their evidence,
+    so no session holds two of a group: a labeller who sees both is spotting the difference,
+    not judging the criterion.
+    """
+    chunks: list[list[dict[str, Any]]] = [[] for _ in range(n_chunks)]
+    chars = [0] * n_chunks
+    for c in sorted(selected, key=lambda c: (-c["chars"], _rank(c["key"]))):
+        group = (c["source_run"], c["batch"])
+        options = [
+            i for i in range(n_chunks)
+            if len(chunks[i]) < CHUNK_MAX_CASES
+            and chars[i] + c["chars"] <= CHUNK_MAX_CHARS
+            and all((x["source_run"], x["batch"]) != group for x in chunks[i])
+        ]
+        if not options:
+            return f"case {c['key']} fits no chunk of {n_chunks}"
+        i = min(options, key=lambda i: (chars[i], len(chunks[i]), i))
+        chunks[i].append(c)
+        chars[i] += c["chars"]
+    return [ch for ch in chunks if ch]
+
+
+def plan(candidates: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[list[dict[str, Any]]] | str]:
+    """The smallest chunk count whose selection meets every target and fits, with its chunks.
+
+    Fewer chunks cap each (run, batch) group lower, so a short selection is retried with more.
+    If no count meets the targets, the fullest selection that fits (fewest chunks on a tie).
+    """
+    first = -(-sum(TARGETS.values()) // CHUNK_MAX_CASES)
+    best: tuple[list[dict[str, Any]], list[list[dict[str, Any]]]] | None = None
+    selected: list[dict[str, Any]] = []
+    chunks: list[list[dict[str, Any]]] | str = "no chunk count tried"
+    for n in range(first, MAX_CHUNKS + 1):
+        selected = select(candidates, n)
+        chunks = chunk(selected, n)
+        if isinstance(chunks, str):
+            continue
+        if all(sum(c["origin"] == o for c in selected) >= t for o, t in TARGETS.items()):
+            return selected, chunks
+        if best is None or len(selected) > len(best[0]):
+            best = (selected, chunks)
+    return best if best is not None else (selected, chunks)
+
+
+def to_rows(selected: list[dict[str, Any]], chunks: list[list[dict[str, Any]]], blind_id) -> list[dict[str, Any]]:
+    """`heldout.jsonl` rows in pair_id order: pair_ids follow the sha256 order, not the origin."""
+    chunk_of = {c["key"]: n for n, ch in enumerate(chunks, start=1) for c in ch}
+    ordered = sorted(selected, key=lambda c: _rank(c["key"]))
+    pair_id = {c["key"]: f"h-{n:03d}" for n, c in enumerate(ordered, start=1)}
+    natural = {(c["source_run"], c["criterion"]): pair_id[c["key"]] for c in ordered if c["origin"] == "natural"}
+    rows = []
+    for c in ordered:
+        origin = c["origin"]
+        values = {
+            **{k: c[k] for k in ("run", "source_run", "seed", "variant", "criterion", "batch", "origin",
+                                 "mutation", "condition_absent", "why")},
+            "pair_id": pair_id[c["key"]],
+            "blind_id": blind_id(c["key"]),
+            "construct_class": CONSTRUCT[origin],
+            "injected_label": INJECTED_LABEL[origin],
+            "control_source_pair": natural[(c["source_run"], c["criterion"])] if origin == "injected_control" else None,
+            "chunk": chunk_of[c["key"]],
+        }
+        rows.append({k: values[k] for k in FIELDS})
+    return rows
+
+
+def check_rules(items: list[dict[str, Any]], n_chunks: int) -> None:
+    """The AC-11 rules over a set, in the order the spec lists them. Raises on the first one broken."""
+    by = {o: sum(x["origin"] == o for x in items) for o in CONSTRUCT}
+    if len(items) < FLOORS["pairs_min"]:
+        raise CheckFailed(f"rule pairs_min: {len(items)} pairs, fewer than {FLOORS['pairs_min']}")
+    if by["injected_defect"] < FLOORS["injected_defect_min"]:
+        raise CheckFailed(f"rule injected_defect_min: {by['injected_defect']} defects, fewer than 12")
+    if by["natural"] < FLOORS["natural_min"]:
+        raise CheckFailed(f"rule natural_min: {by['natural']} natural pairs, fewer than 12")
+    if by["injected_control"] > FLOORS["injected_control_max"]:
+        raise CheckFailed(f"rule injected_control_max: {by['injected_control']} controls, more than 6")
+
+    per: dict[str, int] = {}
+    for x in items:
+        per[x["criterion"]] = per.get(x["criterion"], 0) + 1
+    for criterion, n in sorted(per.items()):
+        if n > PER_CRITERION_MAX:
+            raise CheckFailed(f"rule per_criterion: {n} pairs for {criterion}, more than {PER_CRITERION_MAX}")
+    for x in items:
+        if x["condition_absent"] and x["criterion"] not in FLAGGED:
+            raise CheckFailed(f"rule condition_absent: {x['criterion']} cannot be condition-absent")
+    for criterion in FLAGGED:
+        n = sum(x["condition_absent"] and x["criterion"] == criterion for x in items)
+        if n > 1:
+            raise CheckFailed(f"rule condition_absent: {n} condition-absent pairs for {criterion}, more than 1")
+
+    for x in items:
+        if x["criterion"] == ALL_TRIGGERS and x["variant"] == "regression":
+            raise CheckFailed(f"rule exclusion: {ALL_TRIGGERS} pair on a regression source ({x['source_run']})")
+    natural = {(x["source_run"], x["criterion"]) for x in items if x["origin"] == "natural"}
+    for x in items:
+        if x["origin"] == "injected_defect" and (x["source_run"], x["criterion"]) in natural:
+            raise CheckFailed(
+                f"rule exclusion: {x['source_run']} {x['criterion']} is both a natural and a defect pair"
+            )
+    for x in items:
+        if x["seed"] not in HELDOUT_SEEDS:
+            raise CheckFailed(f"rule exclusion: seed {x['seed']} is outside 9016-9018")
+
+    for x in items:
+        if x["origin"] == "injected_control" and (x["source_run"], x["criterion"]) not in natural:
+            raise CheckFailed(f"rule controls: control on {x['source_run']} {x['criterion']} has no natural pair")
+
+    groups: dict[tuple[str, str], int] = {}
+    for x in items:
+        g = (x["source_run"], x["batch"])
+        groups[g] = groups.get(g, 0) + 1
+    for (run, batch), n in sorted(groups.items()):
+        if n > n_chunks:
+            raise CheckFailed(f"rule grouping: {n} cases from {run} {batch}, more than {n_chunks} chunks")
+
+
+def read_set() -> list[dict[str, Any]]:
+    return [json.loads(line) for line in path(SET).read_text().splitlines() if line.strip()]
+
+
+def read_chunks() -> dict[str, list[str]]:
+    return json.loads((path(BLIND) / "chunks.json").read_text())
+
+
+def check_schema(rows: list[dict[str, Any]], *, check_paths: bool = True) -> None:
+    """Every row has exactly the Format's fields with allowed values (AC-12)."""
+    import re
+
+    from rubric.validation import heldout_mutations as hm
+    from rubric.validation import mutations
+
+    batch_of = _batches()
+    tuning = {m.name for m in mutations.MUTATIONS}
+    seen_pairs: set[str] = set()
+    seen_blind: set[str] = set()
+    for n, row in enumerate(rows, start=1):
+        where = f"row {n} ({row.get('pair_id')})"
+        if tuple(sorted(row)) != tuple(sorted(FIELDS)):
+            raise CheckFailed(f"schema: {where} has fields {sorted(row)}")
+        if not re.fullmatch(r"h-\d{3}", str(row["pair_id"])) or row["pair_id"] in seen_pairs:
+            raise CheckFailed(f"schema: {where} has a bad or repeated pair_id")
+        if not re.fullmatch(r"c-[0-9a-f]{8}", str(row["blind_id"])) or row["blind_id"] in seen_blind:
+            raise CheckFailed(f"schema: {where} has a bad or repeated blind_id")
+        seen_pairs.add(row["pair_id"])
+        seen_blind.add(row["blind_id"])
+        origin = row["origin"]
+        if origin not in CONSTRUCT:
+            raise CheckFailed(f"schema: {where} has origin {origin!r}")
+        if not isinstance(row["seed"], int) or row["variant"] not in config.VARIANTS:
+            raise CheckFailed(f"schema: {where} has a bad seed or variant")
+        if row["criterion"] not in batch_of or row["batch"] != batch_of[row["criterion"]]:
+            raise CheckFailed(f"schema: {where} has a criterion and batch that do not match")
+        if row["source_run"] != source_rel(row["variant"], row["seed"]):
+            raise CheckFailed(f"schema: {where} source_run is not the {SOURCE_SLUG} run of its seed and variant")
+        if row["construct_class"] != CONSTRUCT[origin] or row["injected_label"] is not INJECTED_LABEL[origin]:
+            raise CheckFailed(f"schema: {where} construct_class or injected_label does not follow {origin}")
+        if (origin == "injected_control") != (row["control_source_pair"] is not None):
+            raise CheckFailed(f"schema: {where} control_source_pair does not follow {origin}")
+        if origin == "natural":
+            if row["mutation"] is not None or row["run"] != row["source_run"] or row["why"] != "natural pair":
+                raise CheckFailed(f"schema: {where} is natural but names a mutation or another run")
+        else:
+            m = hm.BY_NAME.get(row["mutation"])
+            if m is None or row["mutation"] in tuning:
+                raise CheckFailed(f"schema: {where} names {row['mutation']!r}, not a held-out mutation")
+            if m.criterion != row["criterion"] or m.expected != (origin == "injected_control"):
+                raise CheckFailed(f"schema: {where} mutation {m.name} does not match its criterion or origin")
+            if row["run"] != copy_rel(m.name, row["variant"], row["seed"]) or row["why"] != m.why:
+                raise CheckFailed(f"schema: {where} run or why does not match mutation {m.name}")
+        if not isinstance(row["condition_absent"], bool) or not isinstance(row["chunk"], int) or row["chunk"] < 1:
+            raise CheckFailed(f"schema: {where} has a bad condition_absent or chunk")
+        for key in ("run", "source_run"):
+            value = row[key]
+            if value.startswith("/") or ".." in value.split("/"):
+                raise CheckFailed(f"schema: {where} {key} is not repo-relative")
+            if check_paths and not (path(value) / "run.json").exists():
+                raise CheckFailed(f"schema: {where} {key} {value} does not exist")
+    if [r["pair_id"] for r in rows] != sorted(r["pair_id"] for r in rows):
+        raise CheckFailed("schema: rows are not ordered by pair_id")
+
+
+def check_set(rows: list[dict[str, Any]] | None = None, n_chunks: int | None = None) -> None:
+    """AC-11 and AC-12 over heldout.jsonl (or `rows`). Returns None; raises CheckFailed."""
+    if rows is None:
+        if not path(SET).exists():
+            raise CheckFailed(f"{SET} does not exist")
+        rows = read_set()
+    if n_chunks is None:
+        n_chunks = len(read_chunks())
+    check_schema(rows)
+    for row in rows:
+        if row["chunk"] > n_chunks:
+            raise CheckFailed(f"schema: {row['pair_id']} is in chunk {row['chunk']} of {n_chunks}")
+    check_rules(rows, n_chunks)
+    by_id = {r["pair_id"]: r for r in rows}
+    for row in rows:
+        if row["origin"] != "injected_control":
+            continue
+        partner = by_id.get(row["control_source_pair"])
+        if (partner is None or partner["origin"] != "natural"
+                or (partner["source_run"], partner["criterion"]) != (row["source_run"], row["criterion"])):
+            raise CheckFailed(
+                f"rule controls: {row['pair_id']} control_source_pair {row['control_source_pair']} "
+                f"is not the natural pair for its run and criterion"
+            )
+
+
+def _counts(items: list[dict[str, Any]], key: str) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for x in items:
+        out[str(x[key])] = out.get(str(x[key]), 0) + 1
+    return dict(sorted(out.items()))
+
+
+def dryrun() -> dict[str, Any]:
+    """Compute the pool and whether the floors can be met, from the marked runs, and write it down.
+
+    Committed before `build`, so whether seed 9018 was needed is a fact in git rather than a
+    claim in a run log.
+    """
+    if path(SET).exists():
+        raise Refused(f"{SET} exists; the dry run comes before the build")
+    sources = marked_sources()
+    if not sources:
+        raise Refused(f"no marked source runs under runs/*/deep/fanout/{SOURCE_SLUG}/")
+    metas = [source_meta(rel) for rel in sources]
+    seeds = sorted({m["seed"] for m in metas})
+    for seed in seeds:
+        if {m["variant"] for m in metas if m["seed"] == seed} != set(config.VARIANTS):
+            raise Refused(f"seed {seed} is not marked for both variants")
+
+    target = path(DRYRUN)
+    if target.exists():
+        committed = _git_bytes("show", f"HEAD:{DRYRUN}")
+        first = json.loads(committed) if committed else {}
+        rewrites = [c for c in _git("log", "--format=%H", "--", DRYRUN).stdout.split() if c]
+        if not (first.get("seed_9018") or {}).get("needed") or 9018 not in seeds or len(rewrites) != 1:
+            raise Refused(
+                f"{DRYRUN} exists; the one allowed rewrite follows a committed first dry run that "
+                f"says seed_9018.needed and adds seed 9018"
+            )
+
+    candidates, not_applicable = pool(sources)
+    selected, chunks = plan(candidates)
+    shortfall = None
+    if isinstance(chunks, str):
+        shortfall = chunks
+    else:
+        try:
+            check_rules(selected, len(chunks))
+        except CheckFailed as exc:
+            shortfall = str(exc)
+    feasible = shortfall is None
+    needed = not feasible and 9018 not in seeds
+    if feasible:
+        reason = f"floors feasible from the {'-'.join(str(s) for s in seeds)} pool"
+    elif needed:
+        reason = f"floors not feasible from the {'-'.join(str(s) for s in seeds)} pool: {shortfall}"
+    else:
+        reason = f"floors not feasible even with seed 9018: {shortfall}"
+
+    record = {
+        "computed_at": utc_now(),
+        "head": head(),
+        "seeds": seeds,
+        "sources": [{"run": m["run"], "cost_usd": m["cost_usd"], "halted": m["halted"]} for m in metas],
+        "pool": {
+            "natural": sum(c["origin"] == "natural" for c in candidates),
+            "injected_defect": sum(c["origin"] == "injected_defect" for c in candidates),
+            "injected_control": sum(c["origin"] == "injected_control" for c in candidates),
+            "not_applicable": not_applicable,
+        },
+        "floors": {
+            "pairs_min": FLOORS["pairs_min"],
+            "injected_defect_min": FLOORS["injected_defect_min"],
+            "natural_min": FLOORS["natural_min"],
+            "feasible": feasible,
+            "shortfall": shortfall,
+        },
+        "seed_9018": {"needed": needed, "reason": reason},
+    }
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(record, indent=2) + "\n")
+    planned = {
+        "pairs": len(selected),
+        "by_origin": _counts(selected, "origin"),
+        "by_criterion": _counts(selected, "criterion"),
+        "chunks": None if isinstance(chunks, str) else len(chunks),
+    }
+    return {**{k: record[k] for k in ("seeds", "pool", "floors", "seed_9018")}, "planned": planned}
+
+
 def report() -> tuple[str, str | None]:
     """(summary for stdout, warning for stderr or None). Never refuses: a moved judge only warns."""
     if not path(FREEZE).exists():

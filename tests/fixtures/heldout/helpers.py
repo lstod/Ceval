@@ -56,6 +56,32 @@ def in_sample(root: Path, no_verdict: int = 0) -> None:
     )
 
 
+# Stored Sonnet 4.5 deep runs standing in for the Sonnet 5.5 sources, read-only: each is copied.
+STAND_INS = {
+    ("baseline", 9016): "runs/baseline/deep/fanout/sonnet-4-5/9002",
+    ("regression", 9016): "runs/regression/deep/fanout/sonnet-4-5/9002",
+    ("baseline", 9017): "runs/baseline/deep/fanout/sonnet-4-5/9003",
+    ("regression", 9017): "runs/regression/deep/fanout/sonnet-4-5/9003",
+}
+
+
+def add_sources(root: Path, seeds=(9016, 9017)) -> list[str]:
+    """Copy the stand-ins in as `sonnet-5-5` runs of `seeds`, rewriting seed and model only."""
+    import shutil
+
+    added = []
+    for (variant, seed), src in STAND_INS.items():
+        if seed not in seeds:
+            continue
+        rel = f"runs/{variant}/deep/fanout/sonnet-5-5/{seed}"
+        shutil.copytree(CEVAL / src, root / rel)
+        meta = json.loads((root / rel / "run.json").read_text())
+        meta.update(seed=seed, model="claude-sonnet-5-5")
+        write_json(root / rel / "run.json", meta)
+        added.append(rel)
+    return added
+
+
 def cli():
     """scripts/heldout.py as a module, so tests call main(argv) and read its exit code."""
     spec = importlib.util.spec_from_file_location("_heldout_cli", CEVAL / "scripts" / "heldout.py")
