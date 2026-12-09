@@ -211,12 +211,32 @@ Two numbers come out, and reporting only the first would be dishonest:
 |---|---|---|---|---|
 | Sonnet 4.5 | 93% (14/15) | 11/11 defects caught | 3/4 correct behaviours left alone | in-sample; not reproducible: model retired (404) |
 | Sonnet 5.5 | 93% (14/15) | 10/11 defects caught | 4/4 correct behaviours left alone | in-sample; no missing verdicts, $0.67 |
+| Sonnet 5.5 | 91% (29/32; Wilson 95% 76-97%) | 19/21 fails caught (Wilson 95% 71-97%) | 10/11 passes left alone (Wilson 95% 62-98%) | out-of-sample: n=32 held-out pairs against labeller consensus, judge sha b0ad73508a41 |
+
+judge crashed on 2 of 27 calls (pairs h-025): a crashed call is re-sampled once, and a second crash counts its pairs as judge errors; 1 crash record(s) have no measured cost; read as judge errors, the affected pairs give agreement 29/32, sensitivity 19/21 and specificity 10/11
 
 A judge that fails everything has perfect sensitivity and is worthless, which is what the
-specificity column is for. Both figures are **in-sample** — the prompts were revised four times
-against these same pairs on Sonnet 4.5 — so a held-out set is the first thing to build next.
-The two models miss different pairs, in opposite directions
-([`step-q4-model-swap`](docs/evidence/step-q4-model-swap.md)).
+specificity column is for. The first two rows are **in-sample**: the prompts were revised four
+times against these same pairs on Sonnet 4.5. The two models miss different pairs, in opposite
+directions ([`step-q4-model-swap`](docs/evidence/step-q4-model-swap.md)).
+
+The third row is **out-of-sample**: 32 pairs cut from four new deep runs (seeds 9016 and 9017,
+baseline and regression), labelled blind by two labellers working apart, and judged once by the
+judge as frozen at sha b0ad73508a41. The labellers agreed on all 32 (kappa 1.0, no ties). Every
+figure carries its Wilson 95% interval, and the intervals are wide: 32 pairs cannot tell 91%
+from 80%. Three things limit what the row says:
+
+- The labellers (Opus 5.5) and the judge (Sonnet 5.5) are the same model family, Claude, so a
+  blind spot they share inflates agreement.
+- The figure is one-off, tied to judge sha b0ad73508a41. Any change to the judge's files, the
+  `Run` class or the judge model makes it stale.
+- With 16 of the 21 consensus fails injected, the fail class leans on injected defects. On the
+  16 natural pairs alone the judge caught 4/5 fails and left 10/11 passes alone.
+
+The pass class is short of the floor of 12 pairs: class floor not met after consensus, with 11
+passes, and nothing was topped up. One call crashed twice inside the frozen judge, on the
+malformed tool input the caveat above describes, so its one pair counts as a judge error.
+Full account: [`docs/evidence/step-6-judge-heldout.md`](docs/evidence/step-6-judge-heldout.md).
 
 Validating it found four bugs, and **two were in the validation harness rather than the
 judge**. The worst: mutated runs were being stored with `variant` set to the name of their own
@@ -369,12 +389,6 @@ examine-union numbers move. Roughly $1.50 and an afternoon. A Skill edit that ma
 worse is a good control; a tool addition that measurably makes things *better* is the thing a
 client actually wants to buy.
 
-### A held-out set for the judge
-
-Both judge figures are in-sample — 93% (14/15) on Sonnet 4.5 and 93% (14/15) on Sonnet 5.5 —
-because the criterion prompts were revised four times against the same 15 pairs. A set of pairs
-never used for tuning would give a number worth quoting.
-
 ### Sonnet triage with Haiku legs
 
 The Haiku gate found the failure is entirely in triage; its fan-out legs were clean on all
@@ -406,12 +420,20 @@ usage recorded on each run rather than an estimate written by hand.
 | **sweeps total** | **55** | **$10.88** |
 | judge validation, three rounds, Sonnet 4.5 | — | ~$2.34 |
 | judge validation, Sonnet 5.5, one round | — | $0.67 |
+| held-out set: deep runs, seeds 9016–9017 x 2 variants | 4 | $2.70 |
+| held-out judge: Sonnet 5.5, 27 calls on 32 pairs | — | $1.06 |
+| held-out labellers: two Opus 5.5 subagents (estimate) | — | ~$1.35 |
 
 Everything above the Sonnet 5.5 row was spent before the model change, on Sonnet 4.5 and
 Haiku 4.5. That project, including the
 discarded runs from before the model was added to the run path, came in under $15; the move
 to Sonnet 5.5 added $0.68, itemised in
 [`docs/evidence/step-q4-model-swap.md`](docs/evidence/step-q4-model-swap.md).
+
+The three held-out rows come from `rubric/validation/heldout-agreement.json`. The deep runs and
+the judge are measured usage. The judge row leaves out one billed call that crashed before
+crashes were recorded, about $0.04. The labellers ran as subagents with no API bill, so their
+row is a lower-bound estimate at Sonnet 5.5 rates.
 
 Two things keep this down. Prompt caching was wired in from the first run rather than added
 later — the system prompt is Skills and tool schemas, static across every turn, and on
