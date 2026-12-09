@@ -20,3 +20,10 @@ matplotlib==3.10.7
 
 # The Anthropic SDK, for the provider seam. See eval/provider.py for why there is one.
 anthropic==1.1.0
+
+# The statistics scripts/decide.py runs, and the pre-registration it reads. numpy is pinned
+# rather than left to matplotlib so a p-value worked out in CI is the one worked out here: the
+# rule fires on p < 0.05, and 15/15 against 11/15 sits at 0.0498.
+scipy==1.18.1
+pyyaml==6.0.4
+numpy==2.5.2

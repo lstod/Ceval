@@ -1,0 +1,25 @@
+$ git ls-tree -r --name-only ceval-prereg runs
+git exit 0
+180
+control exit 0
+check exit 1
+$ git show ceval-prereg:scorecard/scores.jsonl
+git exit 0
+2220
+control exit 0
+check exit 1
+$ repository activity: branch_creation of skill-gate at the tag commit (server-side time)
+{"activity_type":"branch_creation","ref":"refs/heads/skill-gate","before":"0000000000000000000000000000000000000000","after":"a47ed50e2da7e8e89d0eb06ffe9a6b1e5972000e","timestamp":"2026-12-09T00:51:34Z","actor":"lstod"}
+$ tag ruleset id and created_at (server-side time)
+29066294
+2026-12-08T17:51:40.922-07:00
+$ CreateEvent (events API)
+CreateEvent: not in the events feed at 2026-12-09T02:09:51Z (polled from 2026-12-09T00:51:45Z; GitHub documents 30 s to 6 h latency)
+$ tagger date
+2026-12-08T17:50:42-07:00
+$ first sweep timestamp
+sweep started 2026-12-09T02:03:24.682669+00:00
+$ earliest started_at
+2026-12-09T02:03:26.779445+00:00
+$ git merge-base --is-ancestor ceval-prereg <runs commit>
+ancestor

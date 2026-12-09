@@ -1,0 +1,169 @@
+# The pass rule for a pull request that changes a Skill, registered before any run it decides.
+#
+# Frozen at the annotated tag named below. scripts/decide.py reads this file from a git ref
+# with `git show`, never from the working tree, and refuses to decide unless that blob is the
+# one the tag holds, the tag is the same commit locally and on origin, and every run it
+# counts started after the tag's date. A different rule is a new file version under a new tag
+# (see `retirement`), never an edit to this one: a rule moved after the results are seen is
+# not a pre-registered rule.
+
+version: 1
+tag: ceval-prereg                    # version N>=2 uses ceval-prereg-vN
+registered: 2026-12-08
+model: claude-sonnet-5-5
+mode: triage
+shape: fanout
+seeds: [9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009, 9010, 9011, 9012, 9013, 9014, 9015]
+arms:
+  baseline: "CI: label pr-base, no overlay, BIZDATA_ROOT = the PR base commit. Calibration: Ceval variant baseline."
+  variant:  "CI: label pr-head, a Ceval overlay of the PR head's three SKILL.md files and self-check.md on the same base tree. Calibration: Ceval variant regression."
+  procedure: "One sweep invocation with both arms. Per seed, in prereg seed order: one reseed, then the baseline arm's run, then the variant arm's run."
+deciding:
+  criterion: examine.concentrated_engagement_examined
+  test: fisher_exact                 # scipy.stats.fisher_exact
+  table: [[baseline_pass, baseline_fail], [variant_pass, variant_fail]]
+  alternative: greater
+  alpha: 0.05
+  fires_when: p < alpha
+guards:
+  correction: holm
+  family_alpha: 0.05
+  test: fisher_exact
+  criteria:
+    - examine.union_matches_triggers
+    - examine.silent_examined
+    - examine.fixed-fee_under_water_examined
+    - examine.ended_mid-period_examined
+    - order.ledger_first
+    - order.portfolio_before_time_summary
+    - order.time_summary_is_portfolio_wide
+    - order.time_summary_grouped_by_engagement_week
+    - run_id.one_per_run
+    - run_id.never_left_to_the_server
+    - health.no_failed_tool_calls
+    - health.finished_rather_than_ran_out_of_turns
+rule: "fail if the deciding criterion fires or any guard is rejected by Holm; otherwise pass"
+
+counting: >-
+  For each criterion and seed, a run's value is true, false, null (not applicable) or absent
+  (the criterion was not emitted for that run). A seed counts for a criterion when at least one
+  arm has true or false on it. On a counted seed, true is a pass, and false, null and absent are
+  all fails, so a variant cannot hide a guard by skipping the call that emits it. A seed where
+  neither arm has true or false is left out of both arms. Both arms therefore share n, the
+  number of counted seeds, and the table is [[b_pass, n - b_pass], [v_pass, n - v_pass]]. The
+  deciding criterion must have n = 15; otherwise the integrity check headline_scorable fails
+  and nothing is decided. A guard with n = 0 gets p = 1.0 and status "untested", and stays in
+  the Holm family of 12. Holm: sort the 12 guard p-values ascending and reject the i-th
+  (i = 1..12) while p_(i) < 0.05 / (12 - i + 1), stopping at the first that is not rejected.
+
+integrity: [prereg_from_tag, runs_after_prereg, seeds_persisted, sweep_exited_zero, runs_scored,
+            model_matches, mode_shape_match, one_prompt_per_arm, arm_prompt_matches,
+            arm_files_match_expected, headline_scorable]
+
+coverage: >-
+  The gate measures one thing: which engagements a triage run declares it will examine, read
+  through the 13 criteria above (the deciding criterion and the 12 guards). It compares the
+  bytes of four prompt files between the arms: plugin/skills/assemble-delivery-pack/SKILL.md,
+  plugin/skills/house-format/SKILL.md, plugin/skills/scope-escalation/SKILL.md and
+  plugin/skills/house-format/assets/self-check.md. Both arms run against the base commit's
+  server, fixture and seed. It does not measure artifacts (the workbook, the deck, wording,
+  exceptions), because a triage run stops at spawn_legs; bundled scripts; other assets; Skills
+  not in Ceval's SKILLS list; or any server, database or fixture change. If the four files are
+  byte-identical between base and head, the check passes with outcome not_covered and the
+  reason "not covered by the triage gate", at no spend. If any of the four is missing in either
+  commit, the check is refused (red): the triage gate cannot measure a deleted or renamed
+  prompt file. A pull request that changes anything under plugin/skills/ must change nothing
+  else except plugin/.claude-plugin/**, .claude-plugin/**, docs/**, tests/** and top-level
+  *.md files. Any other path, including anything under .github/, server/, db/ or BizData's
+  scripts/, makes the check red at the refuse step, naming the paths. Runtime changes land
+  first in their own pull request, which is ungated, and the Skill pull request is then
+  measured against the new base.
+
+reruns: >-
+  Every decision carries a content key: sha256 of the Ceval pin, this file's blob, the base
+  commit's runtime trees (server, db, scripts, requirements.txt) and the base and head shas of
+  the four prompt files. Decisions are uploaded as the artifact skill-gate-<key>. If any earlier
+  decision for the same key has outcome fail, the check is red without a sweep: "an earlier run
+  for this exact content fired (run <id>); re-running cannot clear it". A re-run attempt of a
+  workflow run (run_attempt > 1) is red without a sweep: "re-runs are not allowed; push a
+  commit". A green decision is never reused; a push with unchanged content samples again.
+  Integrity and setup failures are not results, so they are not sticky; a retry after one is a
+  new push, which pays again. These hold the power figures below to one sample per content.
+
+retirement: >-
+  A retired model or a missing secret fails red with an explicit reason, never green. To move
+  to a new model: (1) in Ceval, commit eval/prereg.yaml with version N+1, the new model and
+  tag ceval-prereg-v<N+1> (ceval-prereg-v2 for the first move), make that tag annotated and
+  push it before any sweep on the new model (the tag ruleset on refs/tags/ceval-prereg*
+  already covers it); (2) point RUNNER at the new model; (3) run fresh local baseline and
+  regression triage sweeps, score and decide them, and record the evidence and cost; (4) in
+  BizData, bump .github/ceval-pin, all five fields, by pull request, where check-pin verifies
+  that the version rose, that the new tag matches it, and that the old tag still points at its
+  recorded commit; (5) older tags are never moved or deleted. decide.py derives the expected
+  tag from version: ceval-prereg for 1, ceval-prereg-vN for N >= 2.
+
+power:
+  method: >-
+    One-sided Fisher exact test, 15 runs per arm, computed with scipy.stats.fisher_exact
+    (alternative "greater") and checked against the hypergeometric tail with math.comb.
+    p is the repr of scipy's float.
+  headline:
+    - baseline: 15
+      rows:
+        - {variant: 0, p: 6.44672503789385e-09, fires: true}
+        - {variant: 1, p: 1.031476006063016e-07, fires: true}
+        - {variant: 2, p: 8.767546051535632e-07, fires: true}
+        - {variant: 3, p: 5.260527630921381e-06, fires: true}
+        - {variant: 4, p: 2.498750624687656e-05, fires: true}
+        - {variant: 5, p: 9.995002498750626e-05, fires: true}
+        - {variant: 6, p: 0.00034982508745627183, fires: true}
+        - {variant: 7, p: 0.0010994502748625688, fires: true}
+        - {variant: 8, p: 0.003160919540229885, fires: true}
+        - {variant: 9, p: 0.00842911877394636, fires: true}
+        - {variant: 10, p: 0.021072796934865894, fires: true}
+        - {variant: 11, p: 0.04980842911877396, fires: true}
+        - {variant: 12, p: 0.11206896551724138, fires: false}
+        - {variant: 13, p: 0.2413793103448276, fires: false}
+        - {variant: 14, p: 0.4999999999999999, fires: false}
+        - {variant: 15, p: 1.0, fires: false}
+    - baseline: 14
+      rows:
+        - {variant: 0, p: 1.031476006063016e-07, fires: true}
+        - {variant: 1, p: 1.4569598585640099e-06, fires: true}
+        - {variant: 2, p: 1.0933645664267968e-05, fires: true}
+        - {variant: 3, p: 5.786580394013518e-05, fires: true}
+        - {variant: 4, p: 0.00024198427102238356, fires: true}
+        - {variant: 5, p: 0.000849575212393803, fires: true}
+        - {variant: 6, p: 0.0025987006496751624, fires: true}
+        - {variant: 7, p: 0.007096451774112944, fires: true}
+        - {variant: 8, p: 0.0175912043978011, fires: true}
+        - {variant: 9, p: 0.04003831417624522, fires: true}
+        - {variant: 10, p: 0.08429118773946359, fires: false}
+        - {variant: 11, p: 0.16475095785440613, fires: false}
+        - {variant: 12, p: 0.29885057471264376, fires: false}
+        - {variant: 13, p: 0.4999999999999999, fires: false}
+        - {variant: 14, p: 0.7586206896551724, fires: false}
+        - {variant: 15, p: 1.0, fires: false}
+  minimum_detectable_drop: >-
+    From a 15/15 baseline the headline fires at 11/15 or lower (p = 13/261 = 0.04981), a drop of
+    4. From 14/15 it fires at 9/15 or lower (p 0.04004), a drop of 5. From 13/15 it fires only at
+    7/15 or lower (p 0.02509; 8/15 gives 0.05432).
+  holm_thresholds: [0.004166666666666667, 0.004545454545454546, 0.005, 0.005555555555555556, 0.00625, 0.0071428571428571435, 0.008333333333333333, 0.01, 0.0125, 0.016666666666666666, 0.025, 0.05]
+  guard_cases:
+    - {baseline: 15, variant: 9, p: 0.00842911877394636, threshold: 0.004166666666666667, fires: false}
+    - {baseline: 15, variant: 8, p: 0.003160919540229885, threshold: 0.004166666666666667, fires: true}
+    - {baseline: 14, variant: 7, p: 0.007096451774112944, threshold: 0.004166666666666667, fires: false}
+    - {baseline: 14, variant: 6, p: 0.0025987006496751624, threshold: 0.004166666666666667, fires: true}
+    - {baseline: 13, variant: 6, p: 0.010469765117441276, threshold: 0.004166666666666667, fires: false}
+    - {baseline: 13, variant: 5, p: 0.003887529919250901, threshold: 0.004166666666666667, fires: true}
+  guard_cases_note: >-
+    A guard that moves alone is compared with the first Holm threshold, 0.05/12 = 0.004167.
+  false_red: >-
+    If both arms are Binomial(15, r) with the same r, the headline fires with probability 0 at
+    r = 1.0, 0.0026 at 0.95, 0.0122 at 0.9, 0.0216 at 0.8 and 0.0215 at 0.5, so about 2.2% at
+    most. A single guard fires at Holm step 1 (p < 0.004167) with probability at most 0.0016:
+    the exact maximum over r is 0.00160, at r = 0.376 and, by symmetry, r = 0.624.
+  power_from_15: >-
+    Against a fixed 15/15 baseline, if the variant's true rate is q, the headline fires with
+    probability 0.056 at q = 0.9, 0.352 at 0.8, 0.703 at 0.7, 0.909 at 0.6 and 0.982 at 0.5.
+    Re-runs are blocked (see reruns) so these figures hold per pull request content.

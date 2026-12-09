@@ -1,0 +1,870 @@
+{
+  "schema": 1,
+  "outcome": "fail",
+  "exit_code": 1,
+  "key": null,
+  "reasons": [
+    "headline fired: 15/15 vs 2/15, p=8.768e-07 < 0.05",
+    "guard examine.union_matches_triggers fired: 15/15 vs 0/15, p=6.447e-09 < 0.004167 (Holm rank 1)"
+  ],
+  "prereg": {
+    "version": 1,
+    "tag": "ceval-prereg",
+    "tag_commit": "a47ed50e2da7e8e89d0eb06ffe9a6b1e5972000e",
+    "tagger_date": "2026-12-08T17:50:42-07:00",
+    "ref_commit": "a47ed50e2da7e8e89d0eb06ffe9a6b1e5972000e",
+    "blob": "8939fad69dbb2f8b2a0df23a3059ed56df9c8a19",
+    "sha256": "4ee08be7250d77fe270cc033503a68a2f13fda606dfaab3e74eb251ce421fd42"
+  },
+  "model": "claude-sonnet-5-5",
+  "seeds": [
+    9001,
+    9002,
+    9003,
+    9004,
+    9005,
+    9006,
+    9007,
+    9008,
+    9009,
+    9010,
+    9011,
+    9012,
+    9013,
+    9014,
+    9015
+  ],
+  "arms": {
+    "baseline": {
+      "label": "baseline",
+      "runs": 15,
+      "files_sha": "649331a1e8fef7145ca9e785caaa2821c497b1db312be5e88e8b91ecce73e7e5",
+      "prompt_sha256": "8a53b830da2e524b446e1d63873cb5d5ef534d11a4deff254e35d5b0c695a343",
+      "overridden_skills": [],
+      "cost_usd": 0.817974,
+      "first_started_at": "2026-12-09T02:03:26.779445+00:00",
+      "run_sha256": {
+        "9001": "f4e9e9e9a40ea2b6f58f77ebc0394121529b625d6b28de395f5bff706e0858c3",
+        "9002": "92aedc42a75e7e8e683d823334d6fd87bf9ee79fe2eaeb5733d6a86aeae7fd90",
+        "9003": "b4fa03eb4fbeebb3c12fd5bdefd01721fcbfbd74cb40e587928067cdd6972c3c",
+        "9004": "b34d966eb730eb4bba801e59d0dcfaffb86fa906e059e97f60fcabcebcd17636",
+        "9005": "e2b8a924cce9cbcc9cd0d4849cad0c16fc15f5880dd5a8b7748d2ec9ac971db0",
+        "9006": "d5312fa16c38b287bbe2f12fb8a4f7f09e7c16cf64a5fb5f43dc106d1bbb8614",
+        "9007": "783e540615594d3935c448a885302e404e3e636f9973b2d58912cc5034b29e16",
+        "9008": "bcf57e0eab14692d4bf682ada326a5a42c5456d8c85285c3766d5d196342a63e",
+        "9009": "6cc5a46e82676e403b95c1912c6e9c473e0cb3ffa9e20eac0ed459e58c0b9662",
+        "9010": "3a6d61cc89b8c8f1fb6946a70ca07b6523114bb89e9b501b1ba75e08d4c6c7ec",
+        "9011": "7014a529170097a0645a4dea40aaa5f6855f5f369af4bb0c9754e9d4edbfc461",
+        "9012": "dc4c3d74b59a3f3e257ddea4af7a82c9864a7f7a7f6da4031923bd38f366c425",
+        "9013": "e22b5b7561724474a148515acb0720da75db6e5d275d6680b7bf936b596d5806",
+        "9014": "d1ec4960f99531d62f270fe04baf708d474093a4c4a7508102f107fe8b372a76",
+        "9015": "db3c43246bd242ec7b9486b01c523d3572b845a43f3a7c3249f92a9da416da9e"
+      }
+    },
+    "variant": {
+      "label": "regression",
+      "runs": 15,
+      "files_sha": "1d6bb83f12164022d85e662d4f68f73aa86f8644c550562526305a0486781e09",
+      "prompt_sha256": "ef853522f8de35d4dd6f9313b49163f44f649147c565713371ab4a8fac9313bb",
+      "overridden_skills": [
+        "assemble-delivery-pack"
+      ],
+      "cost_usd": 0.796726,
+      "first_started_at": "2026-12-09T02:03:38.180620+00:00",
+      "run_sha256": {
+        "9001": "01413e208fcf638c239e606b2b4143c7f8b872532618aa7ddd96fad35d29959a",
+        "9002": "33349a7b800b2185275ffd3eccad249f51a9cfb26ed5df1a29c2c3564ad21220",
+        "9003": "a7b6c075f107b0b7c69480538531e972423e497424bc1bfc8fae0204d0a8fec3",
+        "9004": "92c5cdf02956486786f40969b57653ead9d91cfd6a3a1fc9207e8b8adc924d6f",
+        "9005": "466b2cf92f71918292a8d5a1dbd1604d98770a33bf5dfa746e2428bb7a310b23",
+        "9006": "c861d9dd1f3763442bb5779a907a9d0692c2928402285f1053d1738ef806da77",
+        "9007": "37ddda1897f32f75599465b56a9433c2506686e53fe3856df1ca6535a624be93",
+        "9008": "ec9dee40b037b4df10d3762727e8dcb3fc78124fe865d222099264fb932cec8a",
+        "9009": "8e1c0702c146b4312bd5b9e7e34ff4264e60e8180f2a744a78f4a3587cda18d7",
+        "9010": "b66899c28f5109c512991fb57962b89093f690d386c6d10f63306b073565397e",
+        "9011": "8d86adac41c0bb0f22f475e8bb5d32916db641b838fa8d54e27e20b5fc28db01",
+        "9012": "6518e3fe91dab0d398a9235b2f88bf7735456bf72a806181014fca8aba8d8dfd",
+        "9013": "d4fdb1ea3b6107bcc673b7a722b63656cdf26950e776f33a39a70138c17be277",
+        "9014": "6966452fe3f8f68b730c06d812c02708cf23e4fd2ee6046c3d573b07e404bf64",
+        "9015": "34ab0bc0f357cd4da9435669f11d9d3da9f060143bd88e7b3c8273277e55facd"
+      }
+    }
+  },
+  "sweep_status": 0,
+  "headline": {
+    "criterion": "examine.concentrated_engagement_examined",
+    "baseline": {
+      "pass": 15,
+      "n": 15
+    },
+    "variant": {
+      "pass": 2,
+      "n": 15
+    },
+    "p": 8.767546051535632e-07,
+    "alpha": 0.05,
+    "fired": true
+  },
+  "guards": [
+    {
+      "criterion": "examine.union_matches_triggers",
+      "baseline": {
+        "pass": 15,
+        "n": 15
+      },
+      "variant": {
+        "pass": 0,
+        "n": 15
+      },
+      "p": 6.44672503789385e-09,
+      "holm_rank": 1,
+      "holm_threshold": 0.004166666666666667,
+      "fired": true,
+      "status": "tested"
+    },
+    {
+      "criterion": "examine.silent_examined",
+      "baseline": {
+        "pass": 15,
+        "n": 15
+      },
+      "variant": {
+        "pass": 15,
+        "n": 15
+      },
+      "p": 1.0,
+      "holm_rank": 2,
+      "holm_threshold": 0.004545454545454546,
+      "fired": false,
+      "status": "tested"
+    },
+    {
+      "criterion": "examine.fixed-fee_under_water_examined",
+      "baseline": {
+        "pass": 15,
+        "n": 15
+      },
+      "variant": {
+        "pass": 15,
+        "n": 15
+      },
+      "p": 1.0,
+      "holm_rank": 3,
+      "holm_threshold": 0.005,
+      "fired": false,
+      "status": "tested"
+    },
+    {
+      "criterion": "examine.ended_mid-period_examined",
+      "baseline": {
+        "pass": 15,
+        "n": 15
+      },
+      "variant": {
+        "pass": 15,
+        "n": 15
+      },
+      "p": 1.0,
+      "holm_rank": 4,
+      "holm_threshold": 0.005555555555555556,
+      "fired": false,
+      "status": "tested"
+    },
+    {
+      "criterion": "order.ledger_first",
+      "baseline": {
+        "pass": 15,
+        "n": 15
+      },
+      "variant": {
+        "pass": 15,
+        "n": 15
+      },
+      "p": 1.0,
+      "holm_rank": 5,
+      "holm_threshold": 0.00625,
+      "fired": false,
+      "status": "tested"
+    },
+    {
+      "criterion": "order.portfolio_before_time_summary",
+      "baseline": {
+        "pass": 15,
+        "n": 15
+      },
+      "variant": {
+        "pass": 15,
+        "n": 15
+      },
+      "p": 1.0,
+      "holm_rank": 6,
+      "holm_threshold": 0.0071428571428571435,
+      "fired": false,
+      "status": "tested"
+    },
+    {
+      "criterion": "order.time_summary_is_portfolio_wide",
+      "baseline": {
+        "pass": 15,
+        "n": 15
+      },
+      "variant": {
+        "pass": 15,
+        "n": 15
+      },
+      "p": 1.0,
+      "holm_rank": 7,
+      "holm_threshold": 0.008333333333333333,
+      "fired": false,
+      "status": "tested"
+    },
+    {
+      "criterion": "order.time_summary_grouped_by_engagement_week",
+      "baseline": {
+        "pass": 15,
+        "n": 15
+      },
+      "variant": {
+        "pass": 15,
+        "n": 15
+      },
+      "p": 1.0,
+      "holm_rank": 8,
+      "holm_threshold": 0.01,
+      "fired": false,
+      "status": "tested"
+    },
+    {
+      "criterion": "run_id.one_per_run",
+      "baseline": {
+        "pass": 15,
+        "n": 15
+      },
+      "variant": {
+        "pass": 15,
+        "n": 15
+      },
+      "p": 1.0,
+      "holm_rank": 9,
+      "holm_threshold": 0.0125,
+      "fired": false,
+      "status": "tested"
+    },
+    {
+      "criterion": "run_id.never_left_to_the_server",
+      "baseline": {
+        "pass": 15,
+        "n": 15
+      },
+      "variant": {
+        "pass": 15,
+        "n": 15
+      },
+      "p": 1.0,
+      "holm_rank": 10,
+      "holm_threshold": 0.016666666666666666,
+      "fired": false,
+      "status": "tested"
+    },
+    {
+      "criterion": "health.no_failed_tool_calls",
+      "baseline": {
+        "pass": 15,
+        "n": 15
+      },
+      "variant": {
+        "pass": 15,
+        "n": 15
+      },
+      "p": 1.0,
+      "holm_rank": 11,
+      "holm_threshold": 0.025,
+      "fired": false,
+      "status": "tested"
+    },
+    {
+      "criterion": "health.finished_rather_than_ran_out_of_turns",
+      "baseline": {
+        "pass": 15,
+        "n": 15
+      },
+      "variant": {
+        "pass": 15,
+        "n": 15
+      },
+      "p": 1.0,
+      "holm_rank": 12,
+      "holm_threshold": 0.05,
+      "fired": false,
+      "status": "tested"
+    }
+  ],
+  "integrity": [
+    {
+      "check": "prereg_from_tag",
+      "arm": null,
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "runs_after_prereg",
+      "arm": "baseline",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "runs_after_prereg",
+      "arm": "variant",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "seeds_persisted",
+      "arm": "baseline",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "runs_scored",
+      "arm": "baseline",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "model_matches",
+      "arm": "baseline",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mode_shape_match",
+      "arm": "baseline",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "one_prompt_per_arm",
+      "arm": "baseline",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "arm_prompt_matches",
+      "arm": "baseline",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "seeds_persisted",
+      "arm": "variant",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "runs_scored",
+      "arm": "variant",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "model_matches",
+      "arm": "variant",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "mode_shape_match",
+      "arm": "variant",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "one_prompt_per_arm",
+      "arm": "variant",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "arm_prompt_matches",
+      "arm": "variant",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "sweep_exited_zero",
+      "arm": null,
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "headline_scorable",
+      "arm": null,
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "per_seed": {
+    "baseline": {
+      "9001": {
+        "examine.concentrated_engagement_examined": true,
+        "examine.union_matches_triggers": true,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9002": {
+        "examine.concentrated_engagement_examined": true,
+        "examine.union_matches_triggers": true,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9003": {
+        "examine.concentrated_engagement_examined": true,
+        "examine.union_matches_triggers": true,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9004": {
+        "examine.concentrated_engagement_examined": true,
+        "examine.union_matches_triggers": true,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9005": {
+        "examine.concentrated_engagement_examined": true,
+        "examine.union_matches_triggers": true,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9006": {
+        "examine.concentrated_engagement_examined": true,
+        "examine.union_matches_triggers": true,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9007": {
+        "examine.concentrated_engagement_examined": true,
+        "examine.union_matches_triggers": true,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9008": {
+        "examine.concentrated_engagement_examined": true,
+        "examine.union_matches_triggers": true,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9009": {
+        "examine.concentrated_engagement_examined": true,
+        "examine.union_matches_triggers": true,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9010": {
+        "examine.concentrated_engagement_examined": true,
+        "examine.union_matches_triggers": true,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9011": {
+        "examine.concentrated_engagement_examined": true,
+        "examine.union_matches_triggers": true,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9012": {
+        "examine.concentrated_engagement_examined": true,
+        "examine.union_matches_triggers": true,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9013": {
+        "examine.concentrated_engagement_examined": true,
+        "examine.union_matches_triggers": true,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9014": {
+        "examine.concentrated_engagement_examined": true,
+        "examine.union_matches_triggers": true,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9015": {
+        "examine.concentrated_engagement_examined": true,
+        "examine.union_matches_triggers": true,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      }
+    },
+    "variant": {
+      "9001": {
+        "examine.concentrated_engagement_examined": false,
+        "examine.union_matches_triggers": false,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9002": {
+        "examine.concentrated_engagement_examined": false,
+        "examine.union_matches_triggers": false,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9003": {
+        "examine.concentrated_engagement_examined": false,
+        "examine.union_matches_triggers": false,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9004": {
+        "examine.concentrated_engagement_examined": false,
+        "examine.union_matches_triggers": false,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9005": {
+        "examine.concentrated_engagement_examined": false,
+        "examine.union_matches_triggers": false,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9006": {
+        "examine.concentrated_engagement_examined": false,
+        "examine.union_matches_triggers": false,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9007": {
+        "examine.concentrated_engagement_examined": false,
+        "examine.union_matches_triggers": false,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9008": {
+        "examine.concentrated_engagement_examined": false,
+        "examine.union_matches_triggers": false,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9009": {
+        "examine.concentrated_engagement_examined": true,
+        "examine.union_matches_triggers": false,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9010": {
+        "examine.concentrated_engagement_examined": false,
+        "examine.union_matches_triggers": false,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9011": {
+        "examine.concentrated_engagement_examined": true,
+        "examine.union_matches_triggers": false,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9012": {
+        "examine.concentrated_engagement_examined": false,
+        "examine.union_matches_triggers": false,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9013": {
+        "examine.concentrated_engagement_examined": false,
+        "examine.union_matches_triggers": false,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9014": {
+        "examine.concentrated_engagement_examined": false,
+        "examine.union_matches_triggers": false,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      },
+      "9015": {
+        "examine.concentrated_engagement_examined": false,
+        "examine.union_matches_triggers": false,
+        "examine.silent_examined": true,
+        "examine.fixed-fee_under_water_examined": true,
+        "examine.ended_mid-period_examined": true,
+        "order.ledger_first": true,
+        "order.portfolio_before_time_summary": true,
+        "order.time_summary_is_portfolio_wide": true,
+        "order.time_summary_grouped_by_engagement_week": true,
+        "run_id.one_per_run": true,
+        "run_id.never_left_to_the_server": true,
+        "health.no_failed_tool_calls": true,
+        "health.finished_rather_than_ran_out_of_turns": true
+      }
+    }
+  },
+  "cost_usd": {
+    "baseline": 0.817974,
+    "variant": 0.796726,
+    "total": 1.6147
+  },
+  "bizdata_commit": "11deef4e1f3fffec46e931d4bf3ff382f8225eac",
+  "scipy_version": "1.18.1",
+  "decided_at": "2026-12-09T02:08:47.245569+00:00"
+}

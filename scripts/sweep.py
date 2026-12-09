@@ -23,6 +23,7 @@ import sys
 import tempfile
 import time
 import traceback
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -48,6 +49,13 @@ async def one(args, seed: int, variant: str, workdir: Path):
     return result, runner
 
 
+def utc() -> str:
+    # Wall-clock UTC on every line that marks a run, so a captured log can be set beside the
+    # pre-registration tag's date. Flushed with each print, or stdout lands after stderr's
+    # tracebacks in a file and the order the log shows is not the order things happened.
+    return datetime.now(timezone.utc).isoformat()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--mode", default="triage", choices=("triage", "deep"))
@@ -65,6 +73,7 @@ def main() -> int:
     # Before the first reseed: an id with no price or no slug fails here, not in persist()
     # after thirty runs have been paid for.
     args.model = config.resolve_model(args.model)
+    print(f"sweep started {utc()}", flush=True)
 
     logging.getLogger("bizdata.toolcall").handlers.clear()
     logging.getLogger("bizdata.toolcall").propagate = False
@@ -83,7 +92,8 @@ def main() -> int:
 
     print(
         f"{planned} run(s): {len(seeds)} seed(s) x {len(args.variants)} variant(s), "
-        f"{args.mode}/{args.shape} on {args.model}\n"
+        f"{args.mode}/{args.shape} on {args.model}\n",
+        flush=True,
     )
 
     for seed in seeds:
@@ -98,23 +108,25 @@ def main() -> int:
                 total_cost += result.cost
                 failed_calls = len([c for c in runner.bridge.calls if not c.ok])
                 print(
-                    f"{label:<40} {result.turns:>2} turns  "
+                    f"{utc()} {label:<40} {result.turns:>2} turns  "
                     f"{len(runner.bridge.calls):>3} calls  "
                     f"{len(result.declared_union):>2} examined  "
                     f"${result.cost:.4f}  {result.elapsed_s:>5.1f}s"
-                    + (f"  {failed_calls} FAILED CALLS" if failed_calls else "")
+                    + (f"  {failed_calls} FAILED CALLS" if failed_calls else ""),
+                    flush=True,
                 )
             except Exception as exc:  # noqa: BLE001 - the sweep continues
                 failures.append(f"{label}: {type(exc).__name__}: {exc}")
-                print(f"{label:<40} ERROR {type(exc).__name__}: {str(exc)[:80]}")
+                print(f"{utc()} {label:<40} ERROR {type(exc).__name__}: {str(exc)[:80]}", flush=True)
                 traceback.print_exc(limit=2)
 
     print(
-        f"\n{done - len(failures)} of {planned} run(s) stored, "
-        f"${total_cost:.4f}, {time.perf_counter() - started:.0f}s"
+        f"\n{utc()} {done - len(failures)} of {planned} run(s) stored, "
+        f"${total_cost:.4f}, {time.perf_counter() - started:.0f}s",
+        flush=True,
     )
     for failure in failures:
-        print(f"  FAILED  {failure}")
+        print(f"  FAILED  {failure}", flush=True)
     return 1 if failures else 0
 
 

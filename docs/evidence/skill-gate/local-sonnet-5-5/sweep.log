@@ -1,0 +1,142 @@
+bizdata: reading as service principal ceval-reviewer
+sweep started 2026-12-09T02:03:24.682669+00:00
+30 run(s): 15 seed(s) x 2 variant(s), triage/fanout on claude-sonnet-5-5
+
+bizdata: ceval-reviewer resolved to person -1 (service)
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:03:38.175127+00:00 [1/30] baseline/triage/9001               3 turns    3 calls  12 examined  $0.0983   11.4s
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:03:46.396461+00:00 [2/30] regression/triage/9001             3 turns    3 calls  10 examined  $0.0867    8.2s
+bizdata: ceval-reviewer resolved to person -1 (service)
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:03:58.819496+00:00 [3/30] baseline/triage/9002               3 turns    3 calls  14 examined  $0.0514   11.4s
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:04:07.244195+00:00 [4/30] regression/triage/9002             3 turns    3 calls  11 examined  $0.0515    8.4s
+bizdata: ceval-reviewer resolved to person -1 (service)
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:04:19.069811+00:00 [5/30] baseline/triage/9003               3 turns    3 calls  12 examined  $0.0526   10.8s
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:04:26.647924+00:00 [6/30] regression/triage/9003             3 turns    3 calls  11 examined  $0.0517    7.6s
+bizdata: ceval-reviewer resolved to person -1 (service)
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:04:38.653126+00:00 [7/30] baseline/triage/9004               3 turns    3 calls  15 examined  $0.0521   10.1s
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:04:45.837727+00:00 [8/30] regression/triage/9004             3 turns    3 calls  14 examined  $0.0498    7.2s
+bizdata: ceval-reviewer resolved to person -1 (service)
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:04:57.357122+00:00 [9/30] baseline/triage/9005               3 turns    3 calls   9 examined  $0.0507   10.5s
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:05:04.325388+00:00 [10/30] regression/triage/9005            3 turns    3 calls   7 examined  $0.0500    6.9s
+bizdata: ceval-reviewer resolved to person -1 (service)
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:05:15.927500+00:00 [11/30] baseline/triage/9006              3 turns    3 calls  11 examined  $0.0505   10.4s
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:05:23.169224+00:00 [12/30] regression/triage/9006            3 turns    3 calls   9 examined  $0.0493    7.2s
+bizdata: ceval-reviewer resolved to person -1 (service)
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:05:33.635029+00:00 [13/30] baseline/triage/9007              3 turns    3 calls  11 examined  $0.0498    9.3s
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:05:40.716042+00:00 [14/30] regression/triage/9007            3 turns    3 calls  10 examined  $0.0506    7.1s
+bizdata: ceval-reviewer resolved to person -1 (service)
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:05:51.803317+00:00 [15/30] baseline/triage/9008              3 turns    3 calls  12 examined  $0.0505   10.1s
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:05:58.865870+00:00 [16/30] regression/triage/9008            3 turns    3 calls  11 examined  $0.0503    7.1s
+bizdata: ceval-reviewer resolved to person -1 (service)
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:06:11.309380+00:00 [17/30] baseline/triage/9009              3 turns    3 calls  11 examined  $0.0520   11.4s
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:06:18.719775+00:00 [18/30] regression/triage/9009            3 turns    3 calls  10 examined  $0.0511    7.4s
+bizdata: ceval-reviewer resolved to person -1 (service)
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:06:30.899688+00:00 [19/30] baseline/triage/9010              3 turns    3 calls  13 examined  $0.0527   11.2s
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:06:37.709134+00:00 [20/30] regression/triage/9010            3 turns    3 calls  12 examined  $0.0501    6.8s
+bizdata: ceval-reviewer resolved to person -1 (service)
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:06:49.126172+00:00 [21/30] baseline/triage/9011              3 turns    3 calls  14 examined  $0.0518   10.4s
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:06:56.677134+00:00 [22/30] regression/triage/9011            3 turns    3 calls  12 examined  $0.0509    7.5s
+bizdata: ceval-reviewer resolved to person -1 (service)
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:07:07.381766+00:00 [23/30] baseline/triage/9012              3 turns    3 calls  10 examined  $0.0510    9.7s
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:07:14.540041+00:00 [24/30] regression/triage/9012            3 turns    3 calls   9 examined  $0.0504    7.1s
+bizdata: ceval-reviewer resolved to person -1 (service)
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:07:24.873069+00:00 [25/30] baseline/triage/9013              3 turns    3 calls  10 examined  $0.0505    9.3s
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:07:32.948031+00:00 [26/30] regression/triage/9013            3 turns    3 calls   8 examined  $0.0520    8.1s
+bizdata: ceval-reviewer resolved to person -1 (service)
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:07:44.886278+00:00 [27/30] baseline/triage/9014              3 turns    3 calls  12 examined  $0.0520   11.0s
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:07:52.278870+00:00 [28/30] regression/triage/9014            3 turns    3 calls  10 examined  $0.0502    7.4s
+bizdata: ceval-reviewer resolved to person -1 (service)
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:08:03.309826+00:00 [29/30] baseline/triage/9015              3 turns    3 calls   9 examined  $0.0521   10.0s
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+HTTP Request: POST https://api.anthropic.com/v1/messages "HTTP/1.1 200 OK"
+2026-12-09T02:08:11.314386+00:00 [30/30] regression/triage/9015            3 turns    3 calls   8 examined  $0.0520    8.0s
+
+2026-12-09T02:08:11.314456+00:00 30 of 30 run(s) stored, $1.6147, 287s
+exit 0
