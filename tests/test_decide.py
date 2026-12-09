@@ -838,3 +838,191 @@ def test_ac14_ci_requires_its_inputs(runs):
     runs.both()
     code, d = runs.run("--ci")
     assert code == 3 and d["outcome"] == "setup_failure" and "--ci needs" in d["reasons"][0]
+
+
+# -- AC-16 --------------------------------------------------------------------------------
+
+
+def not_covered(decide, repo, tmp_path, commit=None, blob=None) -> tuple[int, dict]:
+    out = tmp_path / "nc" / "decision.json"
+    code = decide.main([
+        "not-covered", "--files-sha", "9" * 64, "--key", "e" * 64, "--out", str(out),
+        "--expect-prereg-tag-commit", commit or repo.rule_commit,
+        "--expect-prereg-blob", blob or repo.rev("ceval-prereg:eval/prereg.yaml"),
+    ])
+    return code, json.loads(out.read_text())
+
+
+def test_ac16_not_covered(decide, repo, tmp_path, monkeypatch):
+    """AC-16: not-covered writes outcome not_covered with the spec's reason and exits 0, at no cost."""
+    monkeypatch.setattr(decide, "REPO", repo.path)
+    repo.tag()
+    code, d = not_covered(decide, repo, tmp_path)
+    assert code == 0 and d["outcome"] == "not_covered" and d["exit_code"] == 0
+    assert d["reasons"] == [
+        "not covered by the triage gate: the four prompt files are byte-identical (" + "9" * 64 + ")"
+    ]
+    assert d["arms"] is None and d["headline"] is None and d["guards"] is None and d["per_seed"] is None
+    assert d["key"] == "e" * 64 and d["cost_usd"]["total"] == 0.0
+    assert d["prereg"]["tag_commit"] == repo.rule_commit
+    assert set(d) == DECISION_KEYS
+    no_absolute_paths(d)
+
+
+@pytest.mark.parametrize("which", ["commit", "blob"])
+def test_ac16_not_covered_prereg_mismatch(decide, repo, tmp_path, monkeypatch, which):
+    """AC-16: not-covered exits 2 when the tag is not the commit or blob the base pin expects."""
+    monkeypatch.setattr(decide, "REPO", repo.path)
+    repo.tag()
+    code, d = not_covered(decide, repo, tmp_path, **{which: "0" * 40})
+    assert code == 2 and d["outcome"] == "integrity_failure" and prereg_reasons(d)
+
+
+def test_ac16_not_covered_requires_expectations(decide, tmp_path):
+    """AC-16: not-covered refuses to run without the base pin's tag commit and blob."""
+    with pytest.raises(SystemExit) as exc:
+        decide.main(["not-covered", "--files-sha", "9" * 64, "--key", "k", "--out", str(tmp_path / "d.json")])
+    assert exc.value.code == 3
+
+
+def write_decision(root: Path, run: str, key: str, outcome: str, nested: str = "_temp/skill-gate") -> Path:
+    path = root / run / nested / "decision.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"schema": 1, "key": key, "outcome": outcome}))
+    return path
+
+
+def test_ac16_prior_same_key_fail(decide, tmp_path, capsys):
+    """AC-16: prior exits 1 for an earlier same-key fail, naming the run from the artifact's nesting."""
+    write_decision(tmp_path / "prior", "12344", "k1", "pass")
+    write_decision(tmp_path / "prior", "12345", "k1", "fail")
+    assert decide.main(["prior", "--key", "k1", "--dir", str(tmp_path / "prior")]) == 1
+    out = capsys.readouterr().out
+    assert "an earlier run for this exact content fired (run 12345); re-running cannot clear it" in out
+
+
+@pytest.mark.parametrize(("key", "outcome"), [("k2", "fail"), ("k1", "pass"), ("k1", "integrity_failure"), ("k1", "setup_failure")])
+def test_ac16_prior_passes(decide, tmp_path, key, outcome):
+    """AC-16: prior exits 0 for a different key, or the same key with only non-fail outcomes."""
+    write_decision(tmp_path / "prior", "777", key, outcome)
+    assert decide.main(["prior", "--key", "k1", "--dir", str(tmp_path / "prior")]) == 0
+
+
+def test_ac16_prior_empty_dir_passes(decide, tmp_path):
+    """AC-16: no earlier decisions at all (a first run) exits 0."""
+    (tmp_path / "prior").mkdir()
+    assert decide.main(["prior", "--key", "k1", "--dir", str(tmp_path / "prior")]) == 0
+
+
+@pytest.mark.parametrize("content", ["{not json", "[1, 2]", None])
+def test_ac16_prior_unreadable(decide, tmp_path, content):
+    """AC-16: prior exits 3 on unreadable input: a broken decision.json, or no directory at all."""
+    root = tmp_path / "prior"
+    if content is not None:
+        path = root / "1" / "decision.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(content)
+    assert decide.main(["prior", "--key", "k1", "--dir", str(root)]) == 3
+
+
+PIN_FIELDS = ("ceval_commit", "prereg_version", "prereg_tag", "prereg_tag_commit", "prereg_blob")
+
+
+def pin(path: Path, **fields) -> Path:
+    path.write_text("".join(f"{k}={fields[k]}\n" for k in PIN_FIELDS))
+    return path
+
+
+def v1(repo: Repo) -> dict:
+    return {
+        "ceval_commit": repo.rule_commit, "prereg_version": 1, "prereg_tag": "ceval-prereg",
+        "prereg_tag_commit": repo.rule_commit, "prereg_blob": repo.rev("ceval-prereg:eval/prereg.yaml"),
+    }
+
+
+def v2(repo: Repo) -> dict:
+    text = PREREG_TEXT.replace("version: 1\n", "version: 2\n").replace("tag: ceval-prereg ", "tag: ceval-prereg-v2 ")
+    commit = repo.commit("register version 2", {"eval/prereg.yaml": text})
+    repo.push("main")
+    repo.tag("ceval-prereg-v2")
+    return {
+        "ceval_commit": commit, "prereg_version": 2, "prereg_tag": "ceval-prereg-v2",
+        "prereg_tag_commit": commit, "prereg_blob": repo.rev("ceval-prereg-v2:eval/prereg.yaml"),
+    }
+
+
+def check_pin(decide, tmp_path, head: dict, base: dict | None) -> tuple[int, dict]:
+    out = tmp_path / "pin" / "decision.json"
+    args = ["check-pin", "--head-pin", str(pin(tmp_path / "head-pin", **head)), "--out", str(out)]
+    if base is not None:
+        args += ["--base-pin", str(pin(tmp_path / "base-pin", **base))]
+    code = decide.main(args)
+    return code, json.loads(out.read_text())
+
+
+@pytest.fixture
+def pinned(decide, repo, monkeypatch):
+    monkeypatch.setattr(decide, "REPO", repo.path)
+    repo.tag()
+    return repo
+
+
+@pytest.mark.parametrize("with_base", [True, False])
+def test_ac16_check_pin_unchanged_rule(decide, pinned, tmp_path, with_base):
+    """AC-16: check-pin passes an unchanged rule, with the base pin and with none (the first pin)."""
+    code, d = check_pin(decide, tmp_path, v1(pinned), v1(pinned) if with_base else None)
+    assert code == 0 and d["outcome"] == "pass", d["reasons"]
+
+
+def test_ac16_check_pin_new_version(decide, pinned, tmp_path):
+    """AC-16: check-pin passes a properly versioned new rule under its own annotated tag."""
+    base = v1(pinned)
+    code, d = check_pin(decide, tmp_path, v2(pinned), base)
+    assert code == 0, d["reasons"]
+
+
+def test_ac16_check_pin_changed_blob_same_version(decide, pinned, tmp_path):
+    """AC-16: a changed rule blob that keeps version 1 and its tag fails."""
+    base = v1(pinned)
+    commit = pinned.commit("loosen it", {"eval/prereg.yaml": PREREG_TEXT.replace("alpha: 0.05\n", "alpha: 0.10\n", 1)})
+    pinned.push("main")
+    head = {**base, "ceval_commit": commit, "prereg_blob": pinned.rev(f"{commit}:eval/prereg.yaml")}
+    code, d = check_pin(decide, tmp_path, head, base)
+    assert code == 2 and d["outcome"] == "integrity_failure"
+    assert any("the version did not rise" in r for r in d["reasons"])
+    assert any("but the pin expects" in r for r in d["reasons"])
+
+
+def test_ac16_check_pin_moved_base_tag(decide, pinned, tmp_path):
+    """AC-16: a new rule whose base tag has been force-moved off its recorded commit fails."""
+    base = v1(pinned)
+    head = v2(pinned)
+    pinned.tag("ceval-prereg", ref="HEAD", force=True)
+    code, d = check_pin(decide, tmp_path, head, base)
+    assert code == 2 and any(r.startswith("check-pin: base tag: tag ceval-prereg is commit") for r in d["reasons"])
+
+
+def test_ac16_check_pin_wrong_tag_name(decide, pinned, tmp_path):
+    """AC-16: a tag name that does not match the version fails."""
+    base = v1(pinned)
+    head = {**v2(pinned), "prereg_tag": "ceval-prereg-v3"}
+    code, d = check_pin(decide, tmp_path, head, base)
+    assert code == 2 and any("does not match version 2 (ceval-prereg-v2)" in r for r in d["reasons"])
+
+
+def test_ac16_check_pin_commit_not_on_origin_main(decide, pinned, tmp_path):
+    """AC-16: a ceval_commit that is not on origin/main fails."""
+    base = v1(pinned)
+    local = pinned.commit("never pushed", {"README.md": "local only\n"})
+    head = {**base, "ceval_commit": local}
+    code, d = check_pin(decide, tmp_path, head, base)
+    assert code == 2 and any(f"ceval_commit {local} is not an ancestor of origin/main" in r for r in d["reasons"])
+
+
+@pytest.mark.parametrize("text", ["", "ceval_commit=abc\n", "nonsense\n"])
+def test_ac16_check_pin_malformed(decide, pinned, tmp_path, text):
+    """AC-16: a missing or malformed pin fails with exit 2, naming the pin."""
+    (tmp_path / "head-pin").write_text(text)
+    out = tmp_path / "pin" / "decision.json"
+    code = decide.main(["check-pin", "--head-pin", str(tmp_path / "head-pin"), "--out", str(out)])
+    assert code == 2 and json.loads(out.read_text())["reasons"][0].startswith("no valid Ceval pin:")
