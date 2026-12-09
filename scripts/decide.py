@@ -320,8 +320,12 @@ def check_runs_after_prereg(arms: list[Arm], tagger_date: str | None) -> list[di
                 failed[seed] = "the pre-registration tag has no readable tagger date"
             elif not started:
                 failed[seed] = "run.json has no started_at"
-            elif not datetime.fromisoformat(started) > tagged:
-                failed[seed] = f"started {started}, not after the tag's {tagger_date}"
+            else:
+                try:
+                    if not datetime.fromisoformat(started) > tagged:
+                        failed[seed] = f"started {started}, not after the tag's {tagger_date}"
+                except (ValueError, TypeError) as exc:
+                    failed[seed] = f"started_at {started!r} is not a timezone-aware ISO time ({exc})"
         out.append(_entry("runs_after_prereg", arm.role, failed))
     return out
 

@@ -666,6 +666,17 @@ def test_ac14_runs_after_prereg(runs, decide, monkeypatch):
     assert "runs_after_prereg: variant seed 9008: run.json has no started_at" in d["reasons"]
 
 
+def test_ac14_runs_after_prereg_unreadable_started_at(runs):
+    """AC-14: a malformed or naive started_at is exit 2 at runs_after_prereg naming arm and seed, not exit 3."""
+    runs.both()
+    runs.edit("pr-base", 9003, started_at="yesterday")
+    runs.edit("pr-head", 9006, started_at="2026-12-09T02:03:26")
+    code, d = runs.run()
+    assert code == 2 and d["outcome"] == "integrity_failure"
+    assert any(r.startswith("runs_after_prereg: baseline seed 9003: started_at 'yesterday' is not") for r in d["reasons"])
+    assert any(r.startswith("runs_after_prereg: variant seed 9006: started_at '2026-12-09T02:03:26' is not") for r in d["reasons"])
+
+
 def test_ac14_seeds_persisted(runs):
     """AC-14: a missing run file names the arm, the seed and the file."""
     runs.both()
