@@ -9,7 +9,7 @@
     scripts/heldout.py kit --chunk N --dest DIR  one chunk's kit for one labeller session
     scripts/heldout.py audit --transcript P --allowed-dir D --labeller a --chunk N --subagent-model NAME
                                                  audit one labeller attempt and keep it
-    scripts/heldout.py score [--provider anthropic]
+    scripts/heldout.py score [--freeze {1,2}] [--provider anthropic]
                                                  paid: the frozen judge on the set, resumable;
                                                  exit 3 when a crashed call waits for its re-sample
     scripts/heldout.py agree                     labeller and judge agreement, costs and caveats
@@ -68,8 +68,22 @@ def _audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _which(args: argparse.Namespace) -> heldout.Freeze:
+    return heldout.SECOND if args.freeze == 2 else heldout.FIRST
+
+
 def _score(args: argparse.Namespace) -> int:
-    result = heldout.score(args.provider)
+    which = _which(args)
+    try:
+        result = heldout.score(args.provider, which)
+    except (heldout.Refused, heldout.CheckFailed):
+        raise
+    except Exception as exc:
+        # A provider error: say how many judge() calls this run made before the traceback, so the
+        # spend can be reconciled with the rows written.
+        if which is heldout.SECOND and hasattr(exc, "provider_calls"):
+            print(json.dumps({"provider_calls": exc.provider_calls, "provider_errors": 1}), flush=True)
+        raise
     print(json.dumps(result))
     if result["pending"]:
         print(f"pending: {len(result['pending'])} call(s) crashed once and wait for their one re-sample; "
@@ -135,6 +149,7 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(handler=_audit)
 
     p = sub.add_parser("score", help="paid: judge each (run, batch) the set needs, once")
+    p.add_argument("--freeze", type=int, choices=[1, 2], default=1, help="which freeze's judge scores (default 1)")
     p.add_argument("--provider", choices=["anthropic", "bedrock"], default=None)
     p.set_defaults(handler=_score)
 

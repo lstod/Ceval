@@ -388,3 +388,209 @@ def test_an_unmeasured_crash_counts_as_unmeasured(repo, monkeypatch):
     record = heldout.read_crashes()[0]
     assert record["usage"] is None and record["cost_usd"] is None and record["backfilled"] is False
     assert out["cost_usd"] == round(sum(r["cost_usd"] for r in heldout.read_judge_log()), 6)
+
+
+# --- score --freeze 2 (AC-8, AC-15) ----------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def first_finished(tmp_path_factory):
+    root = tmp_path_factory.mktemp("score-second") / "repo"
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(heldout, "ROOT", root)
+        mp.setattr(heldout, "JUDGE_ROOT", root)
+        helpers.stage(root, labelled=True)
+        helpers.finish_first(root)
+    return root
+
+
+@pytest.fixture
+def second(first_finished, tmp_path, monkeypatch):
+    """`first_finished` on `judge-verdicts-string` with the parse fix and the second freeze committed."""
+    root = _copy(first_finished, tmp_path, monkeypatch)
+    monkeypatch.setattr(heldout, "JUDGE_ROOT", root)
+    helpers.stage_second(root, monkeypatch)
+    monkeypatch.setattr(heldout, "utc_now", lambda: helpers.SCORED_AT_2)
+    return root
+
+
+def _first_files(root: Path) -> dict[str, bytes]:
+    return {rel: (root / rel).read_bytes() for rel in (heldout.FREEZE, heldout.JUDGE_LOG, heldout.CRASHES,
+                                                       heldout.AGREEMENT) if (root / rel).exists()}
+
+
+def _score2(capsys) -> tuple[int, dict]:
+    code = helpers.cli().main(["score", "--freeze", "2"])
+    out = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    assert len(out) == 1
+    return code, out[0]
+
+
+def _rows2() -> list[dict]:
+    return heldout.read_judge_log(heldout.SECOND)
+
+
+def test_score_second_list_reply(second, monkeypatch, capsys):
+    before = _first_files(second)
+    fake = _use(monkeypatch, helpers.Fake("list"))
+    code, out = _score2(capsys)
+    assert code == 0
+    rows = _rows2()
+    sha = heldout.frozen(heldout.SECOND)["judge_sha"]
+    assert {(r["run"], r["batch"]) for r in rows} == _needed() and len(rows) == len(_needed())
+    for r in rows:
+        assert set(r) == {"run", "batch", "judge_sha", "judge_model", "scored_at", "usage", "cost_usd", "verdicts",
+                          "tool_input"}
+        assert r["judge_sha"] == sha != heldout.frozen()["judge_sha"]
+        assert [heldout.verdicts_shape(x) for x in r["tool_input"]] == ["list"]
+        assert all(v["passed"] is True and v["judge_error"] is False for v in r["verdicts"])
+    assert out["provider_calls"] == fake.calls == len(rows) and out["provider_errors"] == 0
+    assert _first_files(second) == before
+    assert not (second / heldout.CRASHES_2).exists()
+
+
+def test_score_second_string_reply(second, monkeypatch, capsys):
+    _use(monkeypatch, helpers.Fake("string"))
+    assert _score2(capsys)[0] == 0
+    for r in _rows2():
+        assert [heldout.verdicts_shape(x) for x in r["tool_input"]] == ["string"]
+        assert all(v["passed"] is True and v["judge_error"] is False for v in r["verdicts"])
+        read = heldout.reread_verdicts(r["tool_input"], r["batch"])
+        assert all(read[v["criterion"]] == {"passed": v["passed"], "judge_error": v["judge_error"]} for v in r["verdicts"])
+
+
+def test_score_second_text_only_reply(second, monkeypatch, capsys):
+    _use(monkeypatch, helpers.Fake("text"))
+    assert _score2(capsys)[0] == 0
+    for r in _rows2():
+        assert r["tool_input"] == []
+        assert all(v["passed"] is False and v["judge_error"] is True and v["reason"] == heldout.NO_VERDICT
+                   for v in r["verdicts"])
+
+
+def test_score_second_malformed_string_crashes_then_resamples(second, monkeypatch, capsys):
+    n = len(_needed())
+    fake = _use(monkeypatch, helpers.Fake("list", sends={1: "garbled", n + 1: "garbled"}))
+    code, out = _score2(capsys)
+    assert code == 3 and len(out["pending"]) == 1 and out["provider_calls"] == n
+    records = heldout.read_crashes(heldout.SECOND)
+    assert len(records) == 1 and records[0]["backfilled"] is False
+    assert [heldout.verdicts_shape(x) for x in records[0]["tool_input"]] == ["bad_string"]
+    assert records[0]["error"].startswith("ValueError: score verdicts is a string that is not valid JSON: ")
+    code, out = _score2(capsys)
+    assert code == 0 and out["provider_calls"] == 1 and fake.calls == n + 1
+    records = heldout.read_crashes(heldout.SECOND)
+    assert len(records) == 2
+    key = (records[0]["run"], records[0]["batch"])
+    row = next(r for r in _rows2() if (r["run"], r["batch"]) == key)
+    assert row["crashed"] is True and row["tool_input"] is None
+    assert all(r["tool_input"] is not None for r in _rows2() if r is not row and not r.get("crashed"))
+    assert heldout.check_crashes(heldout.SECOND) is None
+
+
+def test_score_second_crashed_row_without_a_call(second, monkeypatch, capsys):
+    fake = _use(monkeypatch, helpers.Fake("list"))
+    run, batch = sorted(_needed())[0]
+    pairs = [r for r in heldout.read_set() if (r["run"], r["batch"]) == (run, batch)]
+    sha = heldout.frozen(heldout.SECOND)["judge_sha"]
+    record = {"run": run, "batch": batch, "pair_ids": sorted(p["pair_id"] for p in pairs), "judge_sha": sha,
+              "judge_model": config.JUDGE, "crashed_at": helpers.SCORED_AT_2, "error": "ValueError: x",
+              "where": "rubric/judge.py:1", "usage": None, "cost_usd": None, "tool_input": None, "backfilled": False}
+    (second / heldout.CRASHES_2).write_text(json.dumps(record) + "\n" + json.dumps(record) + "\n")
+    code, out = _score2(capsys)
+    assert code == 0
+    assert out["provider_calls"] == fake.calls == len(_needed()) - 1
+    row = next(r for r in _rows2() if (r["run"], r["batch"]) == (run, batch))
+    assert row["crashed"] is True and row["tool_input"] is None
+
+
+def test_score_second_crash_restores_the_profiler(second, monkeypatch, capsys):
+    _use(monkeypatch, helpers.Fake("list", sends={1: "garbled"}))
+
+    def mine(frame, event, arg):
+        return None
+
+    sys.setprofile(mine)
+    try:
+        code, _ = _score2(capsys)
+        assert sys.getprofile() is mine
+    finally:
+        sys.setprofile(None)
+    assert code == 3 and len(heldout.read_crashes(heldout.SECOND)) == 1
+
+
+def test_score_second_normal_call_leaves_the_profiler_and_provider(second, monkeypatch, capsys):
+    fake = helpers.Fake("list")
+    get = lambda name=None: fake  # noqa: E731
+    monkeypatch.setattr(provider, "get", get)
+    before = sys.getprofile()
+    assert _score2(capsys)[0] == 0
+    assert sys.getprofile() is before
+    assert provider.get is get
+
+
+def test_score_provider_error_line(second, monkeypatch, capsys):
+    n = 3
+    fake = _use(monkeypatch, helpers.Fake("list", fail_after=n))
+    before = sys.getprofile()
+    with pytest.raises(RuntimeError, match="the provider failed"):
+        helpers.cli().main(["score", "--freeze", "2"])
+    lines = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.startswith("{")]
+    assert lines == [{"provider_calls": n + 1, "provider_errors": 1}]
+    assert fake.calls == n + 1 and len(_rows2()) == n
+    assert sys.getprofile() is before
+
+
+@pytest.mark.parametrize("argv", [["score"], ["score", "--freeze", "1"]])
+def test_score_first_freeze_closed(second, monkeypatch, capsys, argv):
+    before = _first_files(second)
+    monkeypatch.setattr(provider, "get", lambda name=None: pytest.fail("a provider was constructed"))
+    assert helpers.cli().main(argv) == 2
+    err = capsys.readouterr().err
+    assert err == ("refused: the first freeze (heldout-freeze.json, b0ad73508a41) is closed: heldout-freeze-2.json "
+                   "exists; score with --freeze 2\n")
+    assert _first_files(second) == before
+
+
+def _refuses2(capsys, match: str) -> None:
+    assert helpers.cli().main(["score", "--freeze", "2"]) == 2
+    assert match in capsys.readouterr().err
+    assert not (heldout.path(heldout.JUDGE_LOG_2)).exists()
+
+
+def test_score_second_refuses_without_the_second_freeze(first_finished, tmp_path, monkeypatch, capsys):
+    root = _copy(first_finished, tmp_path, monkeypatch)
+    monkeypatch.setattr(heldout, "JUDGE_ROOT", root)
+    helpers.stage_second(root, monkeypatch, freeze=False)
+    monkeypatch.setattr(provider, "get", lambda name=None: pytest.fail("a provider was constructed"))
+    _refuses2(capsys, "heldout-freeze-2.json does not exist")
+
+
+def test_score_second_refuses_an_uncommitted_freeze_file(second, monkeypatch, capsys):
+    monkeypatch.setattr(provider, "get", lambda name=None: pytest.fail("a provider was constructed"))
+    target = second / heldout.FREEZE_2
+    target.write_text(target.read_text().replace('"freeze": 2', '"freeze": 2 ', 1))
+    _refuses2(capsys, "is not committed as it stands")
+
+
+def test_score_second_refuses_a_moved_judge(second, monkeypatch, capsys):
+    monkeypatch.setattr(provider, "get", lambda name=None: pytest.fail("a provider was constructed"))
+    monkeypatch.setattr(heldout, "judge_sha", lambda: "f" * 64)
+    _refuses2(capsys, "differs from frozen")
+
+
+def test_score_second_refuses_unfinished_labels(second, monkeypatch, capsys):
+    monkeypatch.setattr(provider, "get", lambda name=None: pytest.fail("a provider was constructed"))
+
+    def unfinished():
+        raise heldout.CheckFailed("labels: chunk 1 has no audit")
+
+    monkeypatch.setattr(heldout, "check_labels", unfinished)
+    _refuses2(capsys, "the labels are not finished")
+
+
+def test_backfill_crash_refuses_the_second_freeze(second):
+    run, batch = sorted(_needed())[0]
+    with pytest.raises(heldout.Refused, match="is closed: heldout-freeze-2.json exists"):
+        heldout.backfill_crash(run, batch, "ValueError: x", "rubric/judge.py:1", helpers.SCORED_AT_2)
+    assert not (second / heldout.CRASHES_2).exists()

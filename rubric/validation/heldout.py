@@ -1662,52 +1662,96 @@ def reread_verdicts(tool_input: list[dict[str, Any]], batch: str) -> dict[str, d
     return {cid: read.get(cid, {"passed": False, "judge_error": True}) for cid in sorted(expected)}
 
 
-def score(provider_name: str | None = None) -> dict[str, Any]:
+def first_closed(hint: str) -> None:
+    """Refuse anything that would write the first freeze's records once the second freeze exists."""
+    if path(FREEZE_2).exists():
+        first12 = frozen(FIRST)["judge_sha"][:12] if path(FREEZE).exists() else "unknown"
+        raise Refused(f"the first freeze ({FREEZE.rsplit('/', 1)[-1]}, {first12}) is closed: "
+                      f"{FREEZE_2.rsplit('/', 1)[-1]} exists; {hint}")
+
+
+def second_gate() -> dict[str, Any]:
+    """The second freeze's record, refusing unless its file is committed, unchanged at HEAD, and the
+    judge is the one it froze."""
+    if not path(FREEZE_2).exists():
+        raise Refused(f"{FREEZE_2} does not exist; run freeze --second first")
+    if _git("ls-files", "--error-unmatch", "--", FREEZE_2, check=False).returncode != 0 or \
+            _git("diff", "--quiet", "HEAD", "--", FREEZE_2, check=False).returncode != 0:
+        raise Refused(f"{FREEZE_2} is not committed as it stands; commit it alone first")
+    return freeze_gate(SECOND)
+
+
+def score(provider_name: str | None = None, which: Freeze = FIRST) -> dict[str, Any]:
     """Judge each (run, batch) the set needs, once, appending each call as it returns.
 
     Refuses before any provider exists unless the set is the committed one, the judge is the
     frozen one and both labellers have finished every chunk: the judge reads nothing the
     labellers could have been shown afterwards. A re-run skips every call already recorded.
+
+    For the second freeze, each row also stores the reply's `score` tool inputs as received,
+    copied from `judge()`'s `reply` local by a profile hook as `judge()` returns, so `verify` can
+    re-read every verdict without a provider. A non-crash exception leaves with
+    `provider_calls`, the `judge()` invocations of this run, set on it.
     """
     from rubric import judge as judge_mod
     from rubric.deterministic import Run
 
+    if which is FIRST:
+        first_closed("score with --freeze 2")
     sha_gate()
-    frozen_sha = freeze_gate()["judge_sha"]
+    frozen_sha = (second_gate() if which is SECOND else freeze_gate())["judge_sha"]
     try:
         check_labels()
     except CheckFailed as exc:
         raise Refused(f"the labels are not finished, so the judge does not run yet: {exc}") from exc
 
     wanted = needed_calls()
-    done = {(r["run"], r["batch"]) for r in read_judge_log()}
-    crashed = crash_counts()
+    done = {(r["run"], r["batch"]) for r in read_judge_log(which)}
+    crashed = crash_counts(which)
     todo = sorted(set(wanted) - done)
 
+    captured: list[Any] = [None]
+
+    def hook(frame: Any, event: str, _arg: Any) -> None:
+        if event == "return" and frame.f_code is judge_mod.judge.__code__:
+            reply = frame.f_locals.get("reply")
+            if reply is not None:
+                captured[0] = [u.input for u in reply.tool_uses if u.name == "score"]
+
     cost = 0.0
+    calls = 0
     new_crashes = 0
     pending: list[dict[str, Any]] = []
     for run, batch in todo:
         key = (run, batch)
         if crashed.get(key, 0) >= 2:
-            _append(JUDGE_LOG, crashed_row(run, batch, wanted[key], frozen_sha))
+            _append(which.judge_log, crashed_row(run, batch, wanted[key], frozen_sha, which))
             continue
         target = Run(path(run))
+        calls += 1
+        captured[0] = None
+        previous = sys.getprofile()
         try:
-            verdicts, usage, used = judge_mod.judge(
-                target, provider_name=provider_name, model=config.JUDGE, batches=[batch]
-            )
+            if which is SECOND:
+                sys.setprofile(hook)
+            try:
+                verdicts, usage, used = judge_mod.judge(
+                    target, provider_name=provider_name, model=config.JUDGE, batches=[batch]
+                )
+            finally:
+                sys.setprofile(previous)
         except Exception as exc:
             crash = judge_crash(exc)
             if crash is None:
+                exc.provider_calls = calls
                 raise
             record = crash_record(run, batch, wanted[key], frozen_sha, exc, *crash)
-            _append(CRASHES, record)
+            _append(which.crashes, record)
             new_crashes += 1
             cost += record["cost_usd"] or 0.0
             crashed[key] = crashed.get(key, 0) + 1
             if crashed[key] >= 2:
-                _append(JUDGE_LOG, crashed_row(run, batch, wanted[key], frozen_sha))
+                _append(which.judge_log, crashed_row(run, batch, wanted[key], frozen_sha, which))
             else:
                 pending.append({"run": run, "batch": batch, "pair_ids": record["pair_ids"]})
             continue
@@ -1734,9 +1778,11 @@ def score(provider_name: str | None = None) -> dict[str, Any]:
                 for row in sorted(wanted[(run, batch)], key=lambda r: r["pair_id"])
             ],
         }
-        _append(JUDGE_LOG, record)
+        if which is SECOND:
+            record["tool_input"] = captured[0]
+        _append(which.judge_log, record)
     return {"calls": len(todo), "already_recorded": len(set(wanted) & done), "crashes": new_crashes,
-            "pending": pending, "cost_usd": round(cost, 6)}
+            "pending": pending, "cost_usd": round(cost, 6), "provider_calls": calls, "provider_errors": 0}
 
 
 # --- judge crashes ------------------------------------------------------------------------------
@@ -1864,8 +1910,10 @@ def crashed_row(run: str, batch: str, rows: list[dict[str, Any]], frozen_sha: st
 def backfill_crash(run: str, batch: str, error: str, where: str, crashed_at: str) -> dict[str, Any]:
     """Write the one crash record that came before the harness recorded crashes (T24, call 11).
 
-    Its usage, cost and tool input were never captured, so they are null.
+    Its usage, cost and tool input were never captured, so they are null. The second crash log
+    has no backfilled record, so this refuses once the second freeze exists.
     """
+    first_closed("the second crash log has no backfilled record")
     sha_gate()
     frozen_sha = freeze_gate()["judge_sha"]
     wanted = needed_calls()
