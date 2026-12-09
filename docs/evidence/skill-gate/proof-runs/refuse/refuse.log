@@ -1,0 +1,15 @@
+2026-12-09T02:54:25.2645380Z ##[group]Run set -euo pipefail
+2026-12-09T02:54:25.2645714Z set -euo pipefail
+2026-12-09T02:54:25.2646214Z gate_files=$(git -C bizdata -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD -- .github)
+2026-12-09T02:54:25.2647205Z listed=$(printf '%s\n%s\n' "${gate_files}" "${OTHER//,/$'\n'}" | sed '/^$/d' | paste -sd, - | sed 's/,/, /g')
+2026-12-09T02:54:25.2647907Z echo "this PR changes a Skill together with ${listed}; split it so the gate measures one thing"
+2026-12-09T02:54:25.2648399Z exit 1
+2026-12-09T02:54:25.2681860Z shell: /usr/bin/bash -e {0}
+2026-12-09T02:54:25.2682127Z env:
+2026-12-09T02:54:25.2682610Z   BIZDATA_DSN: ***localhost:5433/bizdata
+2026-12-09T02:54:25.2683129Z   BIZDATA_READ_DSN: ***localhost:5433/bizdata
+2026-12-09T02:54:25.2683417Z   PYTHONUTF8: 1
+2026-12-09T02:54:25.2683619Z   OTHER: server/app.py
+2026-12-09T02:54:25.2683834Z ##[endgroup]
+2026-12-09T02:54:25.2799584Z this PR changes a Skill together with .github/proof-touch.txt, server/app.py; split it so the gate measures one thing
+2026-12-09T02:54:25.2810765Z ##[error]Process completed with exit code 1.

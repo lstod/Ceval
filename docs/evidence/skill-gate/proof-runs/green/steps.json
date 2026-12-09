@@ -1,0 +1,106 @@
+[
+  [
+    "Set up job",
+    "success"
+  ],
+  [
+    "Initialize containers",
+    "success"
+  ],
+  [
+    "checkout",
+    "success"
+  ],
+  [
+    "scope",
+    "success"
+  ],
+  [
+    "refuse",
+    "skipped"
+  ],
+  [
+    "early",
+    "skipped"
+  ],
+  [
+    "pin",
+    "success"
+  ],
+  [
+    "ceval",
+    "success"
+  ],
+  [
+    "python",
+    "success"
+  ],
+  [
+    "checkpin",
+    "skipped"
+  ],
+  [
+    "shas",
+    "success"
+  ],
+  [
+    "notcovered",
+    "skipped"
+  ],
+  [
+    "attempt",
+    "success"
+  ],
+  [
+    "prior",
+    "success"
+  ],
+  [
+    "fork",
+    "success"
+  ],
+  [
+    "secret",
+    "success"
+  ],
+  [
+    "overlay",
+    "success"
+  ],
+  [
+    "bridge",
+    "success"
+  ],
+  [
+    "sweep",
+    "success"
+  ],
+  [
+    "decide",
+    "success"
+  ],
+  [
+    "upload",
+    "success"
+  ],
+  [
+    "Post python",
+    "success"
+  ],
+  [
+    "Post ceval",
+    "success"
+  ],
+  [
+    "Post checkout",
+    "success"
+  ],
+  [
+    "Stop containers",
+    "success"
+  ],
+  [
+    "Complete job",
+    "success"
+  ]
+]
