@@ -558,17 +558,8 @@ def test_resolve_names_the_one_adding_commit(tmp_path, monkeypatch):
 @pytest.fixture
 def staged(tmp_path, monkeypatch):
     """Frozen, sources marked and committed, dry run committed: ready for build."""
-    root = helpers.init_repo(tmp_path / "repo")
-    monkeypatch.setattr(heldout, "ROOT", root)
-    helpers.in_sample(root)
-    heldout.freeze()
-    helpers.commit(root, "freeze", heldout.IN_SAMPLE, heldout.FREEZE)
-    helpers.add_sources(root)
-    heldout.mark(list(SEEDS))
-    helpers.commit(root, "runs", "runs")
-    heldout.dryrun()
-    helpers.commit(root, "dry run", heldout.DRYRUN)
-    return root
+    monkeypatch.setattr(heldout, "ROOT", tmp_path / "repo")
+    return helpers.stage(tmp_path / "repo")
 
 
 def _tree(root: Path) -> set[str]:
@@ -682,17 +673,8 @@ def test_build_succeeds_with_score_judge_and_label_files_unreadable(staged):
 def test_build_selection_is_the_same_in_two_builds_apart_from_blind_ids(staged, tmp_path, monkeypatch):
     heldout.build()
     first = heldout.read_set()
-    other = helpers.init_repo(tmp_path / "other")
-    monkeypatch.setattr(heldout, "ROOT", other)
-    helpers.in_sample(other)
-    heldout.freeze()
-    helpers.commit(other, "freeze", heldout.IN_SAMPLE, heldout.FREEZE)
-    helpers.add_sources(other)
-    heldout.mark(list(SEEDS))
-    helpers.commit(other, "runs", "runs")
-    heldout.dryrun()
-    helpers.commit(other, "dry run", heldout.DRYRUN)
-    heldout.build()
+    monkeypatch.setattr(heldout, "ROOT", tmp_path / "other")
+    helpers.stage(tmp_path / "other", build=True, commit_build=False)
     second = heldout.read_set()
     strip = lambda rows: [{k: v for k, v in r.items() if k != "blind_id"} for r in rows]  # noqa: E731
     assert strip(first) == strip(second)
@@ -715,19 +697,10 @@ def test_committed_heldout_schema(monkeypatch):
 
 @pytest.fixture(scope="module")
 def built_template(tmp_path_factory):
-    root = helpers.init_repo(tmp_path_factory.mktemp("built") / "repo")
+    root = tmp_path_factory.mktemp("built") / "repo"
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(heldout, "ROOT", root)
-        helpers.in_sample(root)
-        heldout.freeze()
-        helpers.commit(root, "freeze", heldout.IN_SAMPLE, heldout.FREEZE)
-        helpers.add_sources(root)
-        heldout.mark(list(SEEDS))
-        helpers.commit(root, "runs", "runs")
-        heldout.dryrun()
-        helpers.commit(root, "dry run", heldout.DRYRUN)
-        heldout.build()
-    return root
+        return helpers.stage(root, build=True, commit_build=False)
 
 
 @pytest.fixture

@@ -1142,6 +1142,56 @@ def build() -> dict[str, Any]:
             "sha256": sha256_bytes(data)}
 
 
+# --- after the build ----------------------------------------------------------------------------
+
+
+def sha_gate() -> None:
+    """Refuse unless the set on disk is the set committed at build (AC-14).
+
+    Every step that reads the set calls this first, so a labeller, the judge and the agreement
+    figure all read the same committed bytes.
+    """
+    if not path(SET).exists() or not path(SHA).exists():
+        raise Refused(f"{SET} or {SHA} does not exist; build first")
+    data = path(SET).read_bytes()
+    recorded = path(SHA).read_text().split()
+    if not recorded or recorded[0] != sha256_bytes(data):
+        raise Refused(f"the sha256 of {SET} differs from {SHA}")
+    committed_sha = _git_bytes("show", f"HEAD:{SHA}")
+    if committed_sha is None:
+        raise Refused(f"{SHA} is not committed")
+    if committed_sha != path(SHA).read_bytes():
+        raise Refused(f"{SHA} differs from HEAD")
+    if _git_bytes("show", f"HEAD:{SET}") != data:
+        raise Refused(f"{SET} differs from HEAD")
+
+
+def kit(chunk_n: int, dest: str | Path) -> dict[str, Any]:
+    """Copy one chunk's kit to `dest`, outside the repository, for one labeller session."""
+    import shutil
+
+    sha_gate()
+    check_kit_sha()
+    target = Path(dest).resolve()
+    if target.is_relative_to(ROOT.resolve()):
+        raise Refused(f"{dest} is inside the repository; a labeller must not be able to read it")
+    if target.exists() and (not target.is_dir() or any(target.iterdir())):
+        raise Refused(f"{dest} is not an empty directory")
+    chunks = read_chunks()
+    ids = chunks.get(str(chunk_n))
+    if ids is None:
+        raise Refused(f"chunk {chunk_n} is not in {BLIND}/{CHUNKS_FILE} (chunks {', '.join(chunks)})")
+
+    blind = path(BLIND)
+    (target / "cases").mkdir(parents=True, exist_ok=True)
+    for name in (GUIDE, PROMPT):
+        shutil.copyfile(blind / name, target / name)
+    for blind_id in ids:
+        shutil.copyfile(blind / "cases" / f"{blind_id}.md", target / "cases" / f"{blind_id}.md")
+    (target / "INDEX.md").write_text("".join(f"{blind_id}\n" for blind_id in ids))
+    return {"chunk": chunk_n, "cases": len(ids), "dest": str(target)}
+
+
 def report() -> tuple[str, str | None]:
     """(summary for stdout, warning for stderr or None). Never refuses: a moved judge only warns."""
     if not path(FREEZE).exists():

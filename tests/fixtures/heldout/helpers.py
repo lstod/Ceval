@@ -82,6 +82,28 @@ def add_sources(root: Path, seeds=(9016, 9017)) -> list[str]:
     return added
 
 
+def stage(root: Path, *, build: bool = False, commit_build: bool = True, build_date: str | None = None) -> Path:
+    """A repository at `root` taken through freeze, the marked sources and the dry run, each
+    committed, and optionally the build. The caller has pointed heldout.ROOT at `root`."""
+    from rubric.validation import heldout
+
+    init_repo(root)
+    in_sample(root)
+    heldout.freeze()
+    commit(root, "freeze", heldout.IN_SAMPLE, heldout.FREEZE)
+    add_sources(root)
+    heldout.mark([9016, 9017])
+    commit(root, "runs", "runs")
+    heldout.dryrun()
+    commit(root, "dry run", heldout.DRYRUN)
+    if build:
+        heldout.build()
+        if commit_build:
+            commit(root, "build", heldout.SET, heldout.SHA, heldout.BUILD, heldout.COPIES, heldout.BLIND,
+                   date=build_date)
+    return root
+
+
 def cli():
     """scripts/heldout.py as a module, so tests call main(argv) and read its exit code."""
     spec = importlib.util.spec_from_file_location("_heldout_cli", CEVAL / "scripts" / "heldout.py")
