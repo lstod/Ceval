@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "outcome": "not_covered",
+  "exit_code": 0,
+  "key": "9354503ce3c88ab9329e671f1c79a4f7491fc7a05eed30425f46f67bc57864d4",
+  "reasons": [
+    "not covered by the triage gate: the four prompt files are byte-identical (649331a1e8fef7145ca9e785caaa2821c497b1db312be5e88e8b91ecce73e7e5)"
+  ],
+  "prereg": {
+    "version": 1,
+    "tag": "ceval-prereg",
+    "tag_commit": "a47ed50e2da7e8e89d0eb06ffe9a6b1e5972000e",
+    "tagger_date": "2026-12-08T17:50:42-07:00",
+    "ref_commit": "77a65bbc8a7e286f045cc617e700e65c05e8e841",
+    "blob": "8939fad69dbb2f8b2a0df23a3059ed56df9c8a19",
+    "sha256": "4ee08be7250d77fe270cc033503a68a2f13fda606dfaab3e74eb251ce421fd42"
+  },
+  "model": "claude-sonnet-5-5",
+  "seeds": [
+    9001,
+    9002,
+    9003,
+    9004,
+    9005,
+    9006,
+    9007,
+    9008,
+    9009,
+    9010,
+    9011,
+    9012,
+    9013,
+    9014,
+    9015
+  ],
+  "arms": null,
+  "sweep_status": null,
+  "headline": null,
+  "guards": null,
+  "integrity": [
+    {
+      "check": "prereg_from_tag",
+      "arm": null,
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "per_seed": null,
+  "cost_usd": {
+    "baseline": 0.0,
+    "variant": 0.0,
+    "total": 0.0
+  },
+  "bizdata_commit": "33a4b27086fe9c197bb41df81ede9bc932abcb40",
+  "scipy_version": "1.18.1",
+  "decided_at": "2026-12-09T02:55:36.120981+00:00"
+}

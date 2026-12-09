@@ -1,0 +1,28 @@
+decide.py at pin
+gh version 2.106.1 (2026-12-04)
+https://github.com/cli/cli/releases/tag/v2.106.1
+$ KEY=38a0fc6b2f14889a8b269c6b440486ebd43c445e90a513d95832ac19e50c2696 RUN_ID=0 bash .github/skill-gate-prior.sh
+       0 earlier decision artifact(s) for this content
+skill-gate: no earlier failed decision for this content
+       8 earlier run(s) in the last 89 days,        1 job(s) whose decide step failed
+an earlier run for this exact content fired (run 48217003957); re-running cannot clear it
+  read from the job log of run 48217003957, attempt 1 (job 148007276330)
+exit 1
+$ KEY=<64 zeros> RUN_ID=0 bash .github/skill-gate-prior.sh
+       0 earlier decision artifact(s) for this content
+skill-gate: no earlier failed decision for this content
+       8 earlier run(s) in the last 89 days,        1 job(s) whose decide step failed
+skill-gate: no earlier failed decision for this content in any job log
+exit 0
+$ KEY=9354503ce3c88ab9329e671f1c79a4f7491fc7a05eed30425f46f67bc57864d4 RUN_ID=0 bash .github/skill-gate-prior.sh   # PR #5's not-covered artifact: exercises the zip download
+       1 earlier decision artifact(s) for this content
+skill-gate: no earlier failed decision for this content
+       8 earlier run(s) in the last 89 days,        1 job(s) whose decide step failed
+skill-gate: no earlier failed decision for this content in any job log
+exit 0
+$ KEY=38a0fc6b2f14889a8b269c6b440486ebd43c445e90a513d95832ac19e50c2696 RUN_ID=0 bash <v1 from 4bc5de1>   # control: must reproduce the runner's refusal
+       0 earlier decision artifact(s) for this content
+skill-gate: no earlier failed decision for this content
+       8 earlier run(s) in the last 89 days,        1 job(s) whose decide step failed
+the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway
+exit 1

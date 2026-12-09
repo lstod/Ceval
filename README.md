@@ -517,6 +517,19 @@ decision for the same key failed, the check is red without a sweep: re-running c
 A re-run attempt of a workflow run is red as well; a new push samples again and pays again. A
 green decision is never reused. This keeps the power figures above to one sample per content.
 
+Re-running a workflow run deletes the earlier attempt's artifacts, so the record is also read
+from job logs. BizData's `.github/skill-gate-prior.sh` lists the skill-gate runs of the last 89
+days, and for every job whose `decide` step failed it fetches the log. If that log holds
+`covered true, key <key>` and `skill-gate: fail (exit 1)`, the check is red and names the run.
+Job logs are kept for 90 days, and the maintainer can delete them with the run or its logs.
+
+This sticky red failed as first built. On the red proof, the re-run deleted the decision
+artifact, so an empty push found nothing, re-sampled the red content for $1.5175, and was
+cancelled before `decide`. The first fix read job logs, but went red on the runner for the wrong
+reason: the runner's gh refused to write a log holding terminal escape sequences. After a second
+fix downloaded the logs with `curl`, a third empty push was red at `prior`, naming the red run,
+at no spend ([`proof-prs.md`](docs/evidence/skill-gate/proof-prs.md)).
+
 ### Retiring the model
 
 A retired model or a missing secret fails red, never green. To move to a new model:
@@ -544,13 +557,32 @@ On Sonnet 5.5 the headline fired, and one guard with it: `examine.union_matches_
 against 0/15 (p 6.447e-9, Holm rank 1). The other 11 guards were 15/15 on both arms. `decide.py`
 exited 1, as it should on a regression. The 30 runs cost $1.61 and took 287 s.
 
+### In CI
+
+Every path was proved on BizData pull requests with the check required
+([`proof-prs.md`](docs/evidence/skill-gate/proof-prs.md), with each run's steps and
+`decision.json` in [`proof-runs/`](docs/evidence/skill-gate/proof-runs)):
+
+| | PR | baseline | variant | p | USD | minutes |
+|---|---|---|---|---|---|---|
+| red: the regression variant | [#6](https://github.com/lstod/BizData/pull/6) | 15 / 15 | 3 / 15 | 5.261e-6 | 1.60014 | 5.8 |
+| green: one prose line changed | [#9](https://github.com/lstod/BizData/pull/9) | 15 / 15 | 15 / 15 | 1.0 | 1.600446 | 5.9 |
+
+So a covered Skill PR costs about $1.60 and about 6 Actions minutes. The red run also fired
+`examine.union_matches_triggers` (15/15 against 1/15), as the calibration did. A PR decided
+without a sweep, whether refused ([#4](https://github.com/lstod/BizData/pull/4)), not covered
+([#5](https://github.com/lstod/BizData/pull/5)), a re-run, a sticky red, or a `.github/`-only
+change, costs nothing and takes 0.4-1.1 minutes. The whole gate, calibration and proofs, cost
+$6.33, including the $1.5175 re-sample above.
+
 ### Residual risks
 
-- **Self-edit and artifact deletion.** BizData has a single maintainer, who can edit the gate's
-  workflow in a `.github/` PR or delete a red artifact. One maintainer cannot require an
-  approving review of their own PR, so nothing in the gate stops this; the record is public.
-- **Artifact retention.** Decision artifacts expire after 90 days, after which a red key can be
-  sampled again. A run cancelled before `decide` leaves no artifact.
+- **Self-edit and record deletion.** BizData has a single maintainer, who can edit the gate's
+  workflow in a `.github/` PR or delete a red artifact, the run or its logs. One maintainer
+  cannot require an approving review of their own PR, so nothing in the gate stops this; the
+  record is public.
+- **Retention.** Decision artifacts and job logs are kept for 90 days, after which a red key can
+  be sampled again. A run cancelled before `decide` leaves no artifact and no failed `decide`.
 - **Large minimum detectable effect.** 15/15 against 12/15 does not fire.
 - **The ruleset can be deleted** by the maintainer. The tag then rests on the commit and blob
   BizData pins and on `check-pin`.
