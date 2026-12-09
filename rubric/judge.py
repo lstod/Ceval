@@ -350,7 +350,26 @@ def judge(
         for use in reply.tool_uses:
             if use.name != "score":
                 continue
-            for item in use.input.get("verdicts", []):
+            raw = use.input.get("verdicts", [])
+            # Sonnet 5.5 sometimes sends the array as a JSON string. A string is read only when
+            # it decodes to a list of objects that each match the tool's item schema: a model
+            # that has already broken the schema once may also send `"passed": "false"`, which
+            # `bool()` would read as a pass. A list is read exactly as it always was. Every
+            # raise stays in this frame, the one heldout.judge_crash() recognises as a crash.
+            if isinstance(raw, str):
+                try:
+                    raw = json.loads(raw)
+                except ValueError as exc:
+                    raise ValueError(f"score verdicts is a string that is not valid JSON: {exc}") from exc
+                if not isinstance(raw, list) or not all(isinstance(item, dict) for item in raw):
+                    raise ValueError("score verdicts is not a list of objects")
+                for item in raw:
+                    if not (isinstance(item.get("passed"), bool)
+                            and all(isinstance(item.get(k), str) for k in ("criterion", "reason", "quotation"))):
+                        raise ValueError("score verdicts string has an item that does not match the score tool schema")
+            elif not isinstance(raw, list):
+                raise ValueError("score verdicts is not a list of objects")
+            for item in raw:
                 cid = item.get("criterion", "")
                 if cid not in expected:
                     continue
