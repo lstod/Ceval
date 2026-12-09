@@ -105,6 +105,13 @@ reply-reading statement, as the fix requires, so the call counts as a judge erro
 unchanged crash rule. The fix decoded 0 of 26 calls: the 25 replies that were read all sent
 `verdicts` as a list, read exactly as before.
 
+A known limitation, which did not occur: on a very deeply nested `verdicts` string, `json.loads`
+raises `RecursionError`, not `ValueError`. It would escape `judge()` with a `json` frame
+innermost, so `heldout.judge_crash()` would not recognise it as a crash, and `score --freeze 2`
+would print its provider-error line and exit non-zero; with no `eval/provider.py` frame innermost,
+the resume rule calls for a mid-run question rather than a resume. It is not handled because
+`rubric/judge.py` is frozen at the parse fix.
+
 judge crashed on 2 of 27 calls (pairs h-014): a crashed call is re-sampled once, and a second crash counts its pairs as judge errors; 0 crash record(s) have no measured cost; read as judge errors, the affected pairs give agreement 29/32, sensitivity 20/21 and specificity 9/11
 
 | # | call | pairs | crashed at | error | where | USD | tool input |
@@ -124,9 +131,10 @@ What this re-score discloses:
   list replies are read exactly as before: the prompts, `SCORE_TOOL`, the batches, the evidence,
   every `converse` argument, `eval/provider.py` and `rubric.deterministic.Run` are byte-identical
   to `31fadc3`, which `verify` checks.
-- Why: `h-025`'s call crashed twice on a `verdicts` string, and before the fix
-  scripts/score.py and scripts/validate_judge.py stop on a reply whose verdicts is a string, since
-  they call the same `judge()`.
+- Why: `h-025`'s call crashed twice on a `verdicts` string. At the first freeze,
+  scripts/score.py and scripts/validate_judge.py stop on a reply whose verdicts is a string, any
+  string, because they call the same `judge()`. Since the fix they stop only on a string that does
+  not decode to a list of objects matching the `score` tool's item schema.
 - When: the fix commit is a9d50ae78dfdebc99750128e349c3c89ac33e55d, committed 2026-12-09,
   after 29/32 was published in efd31fc.
 - The ruling: a narrow, disclosed exception to the judge-heldout non-goal,
@@ -387,6 +395,7 @@ From the repository root, with `PY` set to the project's virtualenv Python:
 
     $PY scripts/heldout.py verify          # every integrity and ordering check, $0
     $PY scripts/heldout.py agree           # recompute heldout-agreement.json from the committed files, $0
+    $PY scripts/heldout.py agree --freeze 2  # since 2026-12-09: recompute heldout-agreement-2.json, $0; the form above refuses (exit 2) once heldout-freeze-2.json exists
     $PY scripts/heldout.py report          # print the headline and caveats, $0
     shasum -a 256 -c rubric/validation/heldout.sha256
     $PY -m pytest -q tests/test_heldout_*.py
