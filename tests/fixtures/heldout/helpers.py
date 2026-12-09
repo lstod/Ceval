@@ -11,6 +11,11 @@ from pathlib import Path
 CEVAL = Path(__file__).resolve().parents[3]
 FIXTURES = Path(__file__).resolve().parent
 
+# The real first freeze's commit. heldout.FIRST_FREEZE_COMMIT is patched to temp commits, so the
+# judge files are always copied from this one.
+REAL_FIRST_FREEZE = "31fadc360710fe8f68a975d943ffb20921d91c50"
+JUDGE_COPIES = ("rubric/judge.py", "eval/provider.py", "rubric/deterministic.py")
+
 
 def git(root: Path, *args: str) -> str:
     return subprocess.run(
@@ -18,15 +23,30 @@ def git(root: Path, *args: str) -> str:
     ).stdout.strip()
 
 
-def init_repo(root: Path) -> Path:
-    """An empty repository with one commit on `main`, authored as nobody in particular."""
+def real_bytes(rel: str, commit: str = REAL_FIRST_FREEZE) -> bytes:
+    """`rel` as committed at `commit` in the real repository, byte for byte."""
+    return subprocess.run(["git", "show", f"{commit}:{rel}"], cwd=CEVAL, capture_output=True, check=True).stdout
+
+
+def init_repo(root: Path, judge: bool = False) -> Path:
+    """An empty repository with one commit on `main`, authored as nobody in particular.
+
+    With `judge`, that commit also holds the judge files as the real first freeze committed them,
+    so the temp first freeze hashes to the real first sha once heldout.JUDGE_ROOT points here.
+    """
     root.mkdir(parents=True, exist_ok=True)
     git(root, "init", "-q", "-b", "main")
     git(root, "config", "user.name", "test")
     git(root, "config", "user.email", "test@example.invalid")
     git(root, "config", "commit.gpgsign", "false")
     (root / ".keep").write_text("")
-    commit(root, "root", ".keep")
+    paths = [".keep"]
+    if judge:
+        for rel in JUDGE_COPIES:
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_bytes(real_bytes(rel))
+        paths += JUDGE_COPIES
+    commit(root, "root", *paths)
     return root
 
 
@@ -87,8 +107,9 @@ def stage(root: Path, *, build: bool = False, commit_build: bool = True, build_d
     """A repository at `root` taken through freeze, the marked sources and the dry run, each
     committed, then optionally the build and both labellers' attempts on every chunk.
 
-    `main` holds the in-sample result; everything after it is on a `judge-heldout` branch, so
-    `git merge-base main HEAD` is that commit, as on the real branch.
+    `main` holds the judge files as first frozen (root commit) and the in-sample result; everything
+    after it is on a `judge-heldout` branch, so `git merge-base main HEAD` is that commit, as on the
+    real branch.
 
     `labels(labeller, chunk, ids)` gives a chunk's label rows; every case passes by default.
     The caller has pointed heldout.ROOT at `root`. Build is dated 2026-12-09T09:00:30Z when
@@ -96,7 +117,7 @@ def stage(root: Path, *, build: bool = False, commit_build: bool = True, build_d
     """
     from rubric.validation import heldout
 
-    init_repo(root)
+    init_repo(root, judge=True)
     in_sample(root)
     commit(root, "in-sample result", heldout.IN_SAMPLE)
     git(root, "checkout", "-q", "-b", "judge-heldout")

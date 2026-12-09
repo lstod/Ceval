@@ -223,3 +223,131 @@ def test_changed_judge_refuses(changed, capsys, command, which):
     assert "differs from frozen" in capsys.readouterr().err
     assert _files(root) == before
     assert calls["n"] == 0
+
+
+# --- the parse fix is one commit, confined to the reply-reading statement (AC-4) -----------------
+
+FIXED_JUDGE = helpers.CEVAL / "rubric" / "judge.py"
+
+
+@pytest.fixture
+def fixable(tmp_path, monkeypatch):
+    """A repository whose root commit holds the judge files as first frozen, then a first freeze
+    commit standing in for FIRST_FREEZE_COMMIT; the judge files are hashed from here."""
+    root = helpers.init_repo(tmp_path / "repo", judge=True)
+    monkeypatch.setattr(heldout, "ROOT", root)
+    monkeypatch.setattr(heldout, "JUDGE_ROOT", root)
+    helpers.write_json(root / heldout.FREEZE, {"judge_sha": "0" * 64, "judge_model": config.JUDGE,
+                                               "files": sorted(heldout.judge_files())})
+    monkeypatch.setattr(heldout, "FIRST_FREEZE_COMMIT", helpers.commit(root, "freeze", heldout.FREEZE))
+    return root
+
+
+def _write(root, rel: str, text: str) -> None:
+    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+    (root / rel).write_text(text)
+
+
+def _fix(root, text: str | None = None, *also: str) -> str:
+    """Commit `text` (default: this checkout's fixed judge) as rubric/judge.py, with `also`."""
+    _write(root, "rubric/judge.py", FIXED_JUDGE.read_text() if text is None else text)
+    return helpers.commit(root, "fix", "rubric/judge.py", *also)
+
+
+def _fails(match: str) -> None:
+    with pytest.raises(heldout.CheckFailed, match=match):
+        heldout.fix_commit()
+        heldout.check_parse_fix_only()
+
+
+def test_fix_commit_the_checkout_differs_only_inside_the_statement():
+    before = helpers.real_bytes("rubric/judge.py").decode()
+    assert FIXED_JUDGE.read_text() != before
+    b, a = heldout.reply_statement(before), heldout.reply_statement(FIXED_JUDGE.read_text())
+    assert b[0] == a[0] and before.splitlines()[b[1]:] == FIXED_JUDGE.read_text().splitlines()[a[1]:]
+
+
+def test_parse_fix_passes_an_edit_inside_the_statement(fixable):
+    fix = _fix(fixable)
+    assert heldout.fix_commit() == fix
+    assert heldout.check_parse_fix_only() is None
+
+
+def test_fix_commit_refuses_no_fix(fixable):
+    _fails("parse fix: 0 commits after .* touch rubric/judge.py, not 1")
+
+
+def test_fix_commit_refuses_a_second_judge_commit(fixable):
+    _fix(fixable)
+    _fix(fixable, FIXED_JUDGE.read_text().replace("raw = json.loads(raw)", "raw = json.loads(raw)  # again"))
+    _fails("parse fix: 2 commits after .* touch rubric/judge.py, not 1")
+
+
+def test_fix_commit_refuses_a_fix_that_touches_another_path(fixable):
+    _write(fixable, "notes.md", "x\n")
+    _fix(fixable, None, "notes.md")
+    _fails("parse fix: the fix commit [0-9a-f]{12} touches notes.md besides rubric/judge.py")
+
+
+def test_fix_commit_refuses_a_merge(fixable):
+    helpers.git(fixable, "checkout", "-q", "-b", "side")
+    _write(fixable, "notes.md", "x\n")
+    helpers.commit(fixable, "side", "notes.md")
+    helpers.git(fixable, "checkout", "-q", "main")
+    helpers.git(fixable, "merge", "-q", "--no-ff", "--no-commit", "side")
+    _write(fixable, "rubric/judge.py", FIXED_JUDGE.read_text())
+    helpers.git(fixable, "add", "rubric/judge.py")
+    helpers.git(fixable, "commit", "-q", "-m", "merge with the fix")
+    _fails("parse fix: the commit touching rubric/judge.py, [0-9a-f]{12}, is a merge")
+
+
+@pytest.mark.parametrize("old, new, where", [
+    ("You are grading one run", "You are grading a run", "line 37 differs before"),
+    ("            max_tokens=4096,", "            max_tokens=4097,", r"line \d+ differs before"),
+    ("import json\n", "import json\nimport re\n", "line 29 differs before"),
+    ("        # A criterion the judge skipped", "        # A criterion the judge left out", r"line \d+ differs after"),
+], ids=["judge_system", "converse_argument", "import", "line_after"])
+def test_parse_fix_refuses_an_edit_outside_the_statement(fixable, old, new, where):
+    text = FIXED_JUDGE.read_text()
+    assert old in text
+    _fix(fixable, text.replace(old, new, 1))
+    _fails(f"parse fix: rubric/judge.py {where}")
+
+
+def test_parse_fix_refuses_a_provider_change(fixable):
+    _fix(fixable)
+    _write(fixable, "eval/provider.py", (fixable / "eval" / "provider.py").read_text() + "\n# later\n")
+    helpers.commit(fixable, "provider", "eval/provider.py")
+    _fails("parse fix: eval/provider.py changed after")
+
+
+@pytest.mark.parametrize("before_fix", [True, False], ids=["before_the_fix", "after_the_fix"])
+def test_parse_fix_refuses_a_run_source_change(fixable, before_fix):
+    det = fixable / "rubric" / "deterministic.py"
+
+    def change():
+        text = det.read_text()
+        assert "\nclass Run:\n" in text
+        _write(fixable, "rubric/deterministic.py", text.replace("\nclass Run:\n", "\nclass Run:  # changed\n", 1))
+        helpers.commit(fixable, "run", "rubric/deterministic.py")
+
+    if before_fix:
+        change()
+    _fix(fixable)
+    if not before_fix:
+        change()
+    _fails("parse fix: the Run class differs at")
+
+
+def test_parse_fix_refuses_an_extra_first_party_module(fixable, monkeypatch):
+    _fix(fixable)
+    extra = types.ModuleType("stub_first_party")
+    extra.__file__ = str(config.CEVAL_ROOT / "scorecard" / "store.py")
+    monkeypatch.setattr(judge_mod, "stub_first_party", extra, raising=False)
+    _fails(r"parse fix: judge_files\(\) is .*scorecard/store.py")
+
+
+def test_parse_fix_refuses_another_judge_model(fixable, monkeypatch):
+    _fix(fixable)
+    monkeypatch.setattr(config, "JUDGE", "claude-opus-5-5")
+    _fails("parse fix: config.JUDGE 'claude-opus-5-5' is not the frozen")

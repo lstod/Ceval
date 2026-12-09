@@ -241,6 +241,84 @@ def judge_sha_at(commit: str, record: dict[str, Any]) -> str:
                      "source": {"rubric.deterministic.Run": run}})
 
 
+# --- the parse fix --------------------------------------------------------------------------------
+
+JUDGE_PY = "rubric/judge.py"
+
+
+def fix_commit() -> str:
+    """The one commit after the first freeze that touches rubric/judge.py: the parse fix.
+
+    A second such commit, a merge, or a fix commit that touches anything else would let a change
+    to how the judge judges ride in beside the change to how it reads a reply, so each is refused.
+    """
+    commits = _git("rev-list", f"{FIRST_FREEZE_COMMIT}..HEAD", "--", JUDGE_PY, check=False).stdout.split()
+    if len(commits) != 1:
+        raise CheckFailed(f"parse fix: {len(commits)} commits after {FIRST_FREEZE_COMMIT[:12]} touch {JUDGE_PY}, not 1")
+    fix = commits[0]
+    if len(_git("rev-list", "--parents", "-n", "1", fix).stdout.split()) != 2:
+        raise CheckFailed(f"parse fix: the commit touching {JUDGE_PY}, {fix[:12]}, is a merge")
+    touched = _names("show", "--name-only", "--format=", fix)
+    if touched != [JUDGE_PY]:
+        other = next((p for p in touched if p != JUDGE_PY), JUDGE_PY)
+        raise CheckFailed(f"parse fix: the fix commit {fix[:12]} touches {other} besides {JUDGE_PY}")
+    return fix
+
+
+def reply_statement(source: str) -> tuple[int, int] | None:
+    """First and last line of the `for use in reply.tool_uses:` statement inside `judge()`."""
+    import ast
+
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.FunctionDef) and node.name == "judge":
+            for inner in ast.walk(node):
+                if isinstance(inner, ast.For) and ast.unparse(inner.iter) == "reply.tool_uses":
+                    return inner.lineno, inner.end_lineno
+    return None
+
+
+def _committed_text(commit: str, rel: str, check: str) -> str:
+    data = _git_bytes("show", f"{commit}:{rel}")
+    if data is None:
+        raise CheckFailed(f"{check}: {rel} is not committed at {commit[:12]}")
+    return data.decode("utf-8")
+
+
+def check_parse_fix_only() -> None:
+    """The fix changed the reply-reading statement of `judge()` and nothing else the judge sha covers
+    (Gate 1 Q1), compared with the first freeze from committed bytes. Raises CheckFailed naming the
+    first difference."""
+    fix = fix_commit()
+    before = _committed_text(FIRST_FREEZE_COMMIT, JUDGE_PY, "parse fix")
+    after = _committed_text(fix, JUDGE_PY, "parse fix")
+    spans = reply_statement(before), reply_statement(after)
+    if None in spans:
+        which = FIRST_FREEZE_COMMIT if spans[0] is None else fix
+        raise CheckFailed(f"parse fix: {JUDGE_PY} at {which[:12]} has no `for use in reply.tool_uses:` in judge()")
+    (b_start, b_end), (a_start, a_end) = spans
+    b_lines, a_lines = before.splitlines(keepends=True), after.splitlines(keepends=True)
+    for i, (x, y) in enumerate(zip(b_lines[:b_start - 1], a_lines[:a_start - 1]), start=1):
+        if x != y:
+            raise CheckFailed(f"parse fix: {JUDGE_PY} line {i} differs before the reply-reading statement")
+    if b_start != a_start:
+        raise CheckFailed(f"parse fix: {JUDGE_PY} has a different number of lines before the reply-reading statement")
+    if b_lines[b_end:] != a_lines[a_end:]:
+        offset = next((i for i, (x, y) in enumerate(zip(b_lines[b_end:], a_lines[a_end:])) if x != y),
+                      min(len(b_lines) - b_end, len(a_lines) - a_end))
+        raise CheckFailed(f"parse fix: {JUDGE_PY} line {a_end + offset + 1} differs after the reply-reading statement")
+    if _git("diff", "--quiet", FIRST_FREEZE_COMMIT, "HEAD", "--", "eval/provider.py", check=False).returncode != 0:
+        raise CheckFailed(f"parse fix: eval/provider.py changed after {FIRST_FREEZE_COMMIT[:12]}")
+    first_run = class_source(_committed_text(FIRST_FREEZE_COMMIT, "rubric/deterministic.py", "parse fix"), "Run")
+    for commit in (fix, "HEAD"):
+        if class_source(_committed_text(commit, "rubric/deterministic.py", "parse fix"), "Run") != first_run:
+            raise CheckFailed(f"parse fix: the Run class differs at {commit[:12]} from {FIRST_FREEZE_COMMIT[:12]}")
+    first = frozen(FIRST)
+    if sorted(judge_files()) != first["files"]:
+        raise CheckFailed(f"parse fix: judge_files() is {sorted(judge_files())}, not the first freeze's {first['files']}")
+    records = [first] + ([frozen(SECOND)] if path(FREEZE_2).exists() else [])
+    for record in records:
+        if record["judge_model"] != config.JUDGE:
+            raise CheckFailed(f"parse fix: config.JUDGE {config.JUDGE!r} is not the frozen {record['judge_model']!r}")
 
 
 def freeze(ruling: str | None = None) -> dict[str, Any]:
