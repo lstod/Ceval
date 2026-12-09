@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Step 6: measure how far the judge and a human agree, before trusting a single score.
 
-    scripts/validate_judge.py --source runs/baseline/deep/sonnet-4-5/9001
-    scripts/validate_judge.py --report
+    scripts/validate_judge.py --model sonnet-5-5 --source runs/baseline/deep/fanout/sonnet-4-5/9001
+    scripts/validate_judge.py --report --model sonnet-4-5
 
 An unvalidated judge is a number with no error bar. This produces the error bar.
 
@@ -14,13 +14,22 @@ six trigger lists and then never writes them" is a fact about a file, not an opi
 
 **Injected defects.** A run that passes, copied and broken in one specific way. The label is
 a record of what was done to the file rather than a judgment about it. See
-`rubric/validation/mutations.py`.
+`rubric/validation/mutations.py`. The copies are judged where they are stored under
+`runs/_validation/`, and never rebuilt here: rebuilding used to delete them first.
 
 Two numbers come out, and reporting only the first would be misleading:
 
 - **sensitivity** -- of the pairs that should fail, how many did the judge fail?
 - **specificity** -- of the pairs that should pass, how many did it pass? A judge that fails
   everything scores 100% sensitivity and is worthless.
+
+A criterion the judge returned no verdict for is a disagreement, whatever it was labelled.
+Counted as a fail it would score as a caught defect on an expected-fail pair, which is the
+flattering direction; dropped, it would shrink the denominator without saying so.
+
+Each model's result has its own file, `agreement-<slug>.json`, and an existing one is not
+replaced without `--overwrite`: the Sonnet 4.5 figure can no longer be re-measured, because
+the model is retired, so that file is the only copy there will ever be.
 """
 
 from __future__ import annotations
@@ -39,51 +48,80 @@ from rubric import judge as judge_mod  # noqa: E402
 from rubric.deterministic import Run  # noqa: E402
 from rubric.validation import mutations as mut  # noqa: E402
 
-LABELS = config.CEVAL_ROOT / "rubric" / "validation" / "labels.jsonl"
-RESULTS = config.CEVAL_ROOT / "rubric" / "validation" / "agreement.json"
+VALIDATION = config.CEVAL_ROOT / "rubric" / "validation"
+LABELS = VALIDATION / "labels.jsonl"
+SOURCE = "runs/baseline/deep/fanout/sonnet-4-5/9001"
+
+# What `judge()` records for a criterion it was asked about and did not answer.
+NO_VERDICT = "the judge returned no verdict for this criterion"
 
 BATCH_OF = {
     criterion: name for name, batch in judge_mod.BATCHES for criterion, _ in batch
 }
 
 
-def load_labels() -> list[dict]:
-    if not LABELS.exists():
-        return []
-    return [json.loads(line) for line in LABELS.read_text().splitlines() if line.strip()]
+def _absolute(path: str | Path) -> Path:
+    """Relative paths are the repository's, whatever directory this was started from."""
+    path = Path(path)
+    return path if path.is_absolute() else config.CEVAL_ROOT / path
+
+
+def _relative(path: Path) -> str:
+    """The form written to a result file: `runs/...`, never a home directory."""
+    return path.resolve().relative_to(config.CEVAL_ROOT.resolve()).as_posix()
+
+
+def load_labels(path: Path) -> list[dict]:
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--source", default="runs/baseline/deep/sonnet-4-5/9001")
+    parser.add_argument("--model", default=config.JUDGE, help="alias or full id of the judge")
+    parser.add_argument("--labels", type=Path, default=LABELS)
+    parser.add_argument("--source", default=SOURCE, help="the run the stored mutations were built from")
+    parser.add_argument("--out", type=Path, default=None, help="default rubric/validation/agreement-<slug>.json")
+    parser.add_argument("--overwrite", action="store_true", help="replace an existing --out")
     parser.add_argument("--provider", choices=("anthropic", "bedrock"), default=None)
-    parser.add_argument("--report", action="store_true", help="reprint the last result")
+    parser.add_argument("--report", action="store_true", help="reprint this model's result")
     args = parser.parse_args()
+
+    model = config.resolve_model(args.model)
+    out = _absolute(args.out) if args.out else VALIDATION / f"agreement-{config.model_slug(model)}.json"
+    shown = _relative(out) if out.resolve().is_relative_to(config.CEVAL_ROOT.resolve()) else str(out)
 
     logging.getLogger("bizdata.toolcall").handlers.clear()
     for noisy in ("httpx", "httpcore", "anthropic"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
     if args.report:
-        if not RESULTS.exists():
-            print("no validation run recorded yet", file=sys.stderr)
+        if not out.exists():
+            print(f"no validation recorded for {model} ({shown})", file=sys.stderr)
             return 1
-        print(json.dumps(json.loads(RESULTS.read_text()), indent=2))
+        print(json.dumps(json.loads(out.read_text()), indent=2))
         return 0
 
-    source = Path(args.source)
+    if out.exists() and not args.overwrite:
+        print(f"{shown} exists; pass --overwrite to replace it", file=sys.stderr)
+        return 1
+
+    source = _absolute(args.source)
+    if not (source / "run.json").exists():
+        print(f"missing run: {_relative(source)}", file=sys.stderr)
+        return 2
+    seed = str(json.loads((source / "run.json").read_text())["seed"])
+
     pairs: list[dict] = []
 
     # 1. Hand labels on real runs.
-    for label in load_labels():
-        pairs.append({**label, "kind": "hand"})
+    for label in load_labels(args.labels):
+        pairs.append({**label, "run": _relative(_absolute(label["run"])), "kind": "hand"})
 
-    # 2. Injected defects, one run per mutation.
-    built = mut.build(source)
-    for mutation, path in built:
+    # 2. Injected defects, one stored run per mutation, read in place.
+    for mutation in mut.MUTATIONS:
         pairs.append(
             {
-                "run": str(path),
+                "run": _relative(mut.VALIDATION_DIR / mutation.name / "deep" / "mutated" / seed),
                 "criterion": mutation.criterion,
                 "expected": mutation.expected,
                 "why": mutation.why,
@@ -97,20 +135,26 @@ def main() -> int:
     for pair in pairs:
         wanted[pair["run"]].add(BATCH_OF[pair["criterion"]])
 
+    # All of them, before a single paid call: a set that silently lost a run would report an
+    # agreement figure over fewer pairs than it claims to have.
+    missing = [run for run in sorted(wanted) if not (_absolute(run) / "run.json").exists()]
+    for run in missing:
+        print(f"missing run: {run}", file=sys.stderr)
+    if missing:
+        return 2
+
     verdicts: dict[tuple[str, str], bool] = {}
     reasons: dict[tuple[str, str], str] = {}
     cost = 0.0
 
     for run_path, batches in sorted(wanted.items()):
-        path = Path(run_path)
-        if not (path / "run.json").exists():
-            print(f"  skipping {run_path}: not stored", file=sys.stderr)
-            continue
-        run = Run(path)
-        got, usage, model = judge_mod.judge(
-            run, provider_name=args.provider, batches=sorted(batches)
+        got, usage, used = judge_mod.judge(
+            Run(_absolute(run_path)),
+            provider_name=args.provider,
+            model=model,
+            batches=sorted(batches),
         )
-        cost += usage.cost(model)
+        cost += usage.cost(used)
         for verdict in got:
             verdicts[(run_path, verdict.criterion)] = verdict.passed
             reasons[(run_path, verdict.criterion)] = verdict.reason
@@ -119,14 +163,14 @@ def main() -> int:
     rows = []
     for pair in pairs:
         key = (pair["run"], pair["criterion"])
-        if key not in verdicts:
-            continue
+        reason = reasons.get(key, NO_VERDICT)
+        said = verdicts.get(key, False)
         rows.append(
             {
                 **pair,
-                "judge_said": verdicts[key],
-                "agreed": verdicts[key] == pair["expected"],
-                "judge_reason": reasons.get(key, ""),
+                "judge_said": said,
+                "agreed": reason != NO_VERDICT and said == pair["expected"],
+                "judge_reason": reason,
             }
         )
 
@@ -148,7 +192,8 @@ def main() -> int:
             "of": len(should_pass),
             "rate": round(len(clean) / len(should_pass), 3) if should_pass else None,
         },
-        "judge_model": config.JUDGE,
+        "no_verdict": sum(1 for r in rows if r["judge_reason"] == NO_VERDICT),
+        "judge_model": model,
         "cost_usd": round(cost, 4),
         "disagreements": [
             {
@@ -164,14 +209,16 @@ def main() -> int:
         ],
     }
 
-    RESULTS.write_text(json.dumps({"summary": summary, "rows": rows}, indent=2))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"summary": summary, "rows": rows}, indent=2))
 
     print(f"\n{'':<3}{'expected':<9}{'judge':<8}{'criterion':<58}kind")
     for row in rows:
         mark = " " if row["agreed"] else "X"
+        said = "none" if row["judge_reason"] == NO_VERDICT else ("pass" if row["judge_said"] else "fail")
         print(
             f"{mark:<3}{('fail' if not row['expected'] else 'pass'):<9}"
-            f"{('fail' if not row['judge_said'] else 'pass'):<8}{row['criterion'][:56]:<58}{row['kind']}"
+            f"{said:<8}{row['criterion'][:56]:<58}{row['kind']}"
         )
 
     print(
@@ -180,8 +227,10 @@ def main() -> int:
         f"injected or observed defects caught\n"
         f"specificity  {summary['specificity']['clean']}/{summary['specificity']['of']} "
         f"correct behaviours left alone\n"
+        f"no verdict   {summary['no_verdict']}\n"
+        f"judge        {model}\n"
         f"cost         ${summary['cost_usd']:.4f}\n"
-        f"written      {RESULTS}"
+        f"written      {shown}"
     )
 
     for d in summary["disagreements"]:
