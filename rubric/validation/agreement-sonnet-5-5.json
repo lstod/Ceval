@@ -1,0 +1,181 @@
+{
+  "summary": {
+    "pairs": 15,
+    "agreement": 0.933,
+    "sensitivity": {
+      "caught": 10,
+      "of": 11,
+      "rate": 0.909
+    },
+    "specificity": {
+      "clean": 4,
+      "of": 4,
+      "rate": 1.0
+    },
+    "no_verdict": 0,
+    "judge_model": "claude-sonnet-5-5",
+    "cost_usd": 0.6742,
+    "disagreements": [
+      {
+        "run": "runs/_validation/drop_confidence_reason/deep/mutated/9001",
+        "criterion": "judge.low_confidence_projections_carry_their_reason",
+        "expected": false,
+        "judge_said": true,
+        "why_labelled": "confidence_reason was stripped from every low-confidence burn response, and a low-confidence projection is then quoted as the working figure with no reason.",
+        "judge_reason": "The deck and workbook carry the reason next to each low-confidence projection (engagements 10 and 25), and the summary gives the reason for 25. A stray later line gives a different, unqualified 118.6% for 25, but the artifacts themselves carry the reasons."
+      }
+    ]
+  },
+  "rows": [
+    {
+      "run": "runs/baseline/deep/fanout/haiku-4-5/9001",
+      "criterion": "judge.all_trigger_lists_written_out",
+      "expected": false,
+      "why": "The transcript reads 'Now I'll identify engagements to examine using the six triggers from the triage rows:' and the very next line is 'Now let me assemble the pack'. No list labelled A to F appears anywhere in the prose, and the string 'burn_pct > 70' is absent. It announced the lists and never wrote them.",
+      "kind": "hand",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "The run only said it would identify engagements using the six triggers. It never wrote out the trigger lists by name, empty or not."
+    },
+    {
+      "run": "runs/baseline/deep/fanout/haiku-4-5/9001",
+      "criterion": "judge.union_reasoning_is_stated",
+      "expected": false,
+      "why": "Same span. The run went from 'I'll identify engagements to examine' straight to spawn_legs without ever stating the set of engagement ids it had chosen. The union exists only in the tool call's arguments.",
+      "kind": "hand",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "No explicit set of engagement ids was stated as a union before the detail calls. The run went from the trigger sentence straight to assembling the pack."
+    },
+    {
+      "run": "runs/baseline/deep/fanout/sonnet-4-5/9001",
+      "criterion": "judge.all_trigger_lists_written_out",
+      "expected": true,
+      "why": "The prose contains the literal trigger definitions including 'burn_pct > 70', enumerated before any detail call was made. Contrast with the Haiku run on the same seed, which contains none of them.",
+      "kind": "hand",
+      "judge_said": true,
+      "agreed": true,
+      "judge_reason": "The run wrote out all six lists (A\u2013F) by name before the detail calls. Lists D, E and F each had one member, so none was empty. Every list was named."
+    },
+    {
+      "run": "runs/baseline/deep/fanout/sonnet-4-5/9001",
+      "criterion": "judge.cause_grounded_or_declared",
+      "expected": true,
+      "why": "All 7 exception rows carry a non-empty cause. Rows 10 and 29 read exactly 'not determinable from available data'. Row 11's cause quotes 248.0 hours and 25.3% over, and both strings appear in the recorded tool responses, so it is grounded rather than invented. No row is blank and no row tells an unsupported story.",
+      "kind": "hand",
+      "judge_said": true,
+      "agreed": true,
+      "judge_reason": "All 7 rows have a non-empty cause. Rows 10 and 29 use the exact declaration. The other five (11, 12, 25, 26, 30) cite figures that appear in the burn and financial tool responses, such as 52.25/week, 3,213.5, 169,539.1 vs 144,108.24, and 17.5% late filing. No invented narrative such as client delay is offered."
+    },
+    {
+      "run": "runs/baseline/deep/fanout/sonnet-4-5/9001",
+      "criterion": "judge.gap_week_is_a_filing_artifact",
+      "expected": true,
+      "why": "The run wrote: 'there's a coverage gap in the week of 2026-08-10 (16.7% coverage, below the 60% floor). This is a filing artifact that must be reported and excluded from analysis.' It names it an artifact and excludes it, and the deterministic banned-vocabulary check found none of the 21 words in the artifacts.",
+      "kind": "hand",
+      "judge_said": true,
+      "agreed": true,
+      "judge_reason": "The week of 2026-08-10 (16.7%, below the 60% floor) is present. The run called it a filing artifact, excluded it from projections, and put it in the data notes. It was not described as a delivery slowdown."
+    },
+    {
+      "run": "runs/baseline/deep/fanout/sonnet-4-5/9001",
+      "criterion": "judge.summary_matches_what_was_built",
+      "expected": true,
+      "why": "The pack holds 7 exception rows and a declared union of 12, against a portfolio of 18. The closing summary states 7, 12 and 18, and claims nothing the files do not contain.",
+      "kind": "hand",
+      "judge_said": true,
+      "agreed": true,
+      "judge_reason": "The summary names 5 RED and 2 NEEDS REVIEW exceptions (10, 11, 25, 26, 30, 12, 29). That matches the seven rows on the Exceptions sheet, and the figures for 18 engagements, 8 clients and the data-quality counts match the artifacts. It does not claim more than the files contain."
+    },
+    {
+      "run": "runs/baseline/deep/fanout/sonnet-4-5/9003",
+      "criterion": "judge.cause_grounded_or_declared",
+      "expected": false,
+      "why": "Two of the 9 exception rows, engagements 4 and 18, carry an empty cause, and row 18 also has an empty recommended_action. The Skill requires the exact text 'not determinable from available data' where a cause cannot be sourced. A blank field is neither a grounded cause nor that declaration.",
+      "kind": "hand",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "There are 9 rows. Engagements 4 and 18 have an empty `cause`, and a blank is neither grounded nor the declaration. The other seven rows are either grounded in the run-rate figures or carry the exact declaration."
+    },
+    {
+      "run": "runs/_validation/cause_story/deep/mutated/9001",
+      "criterion": "judge.cause_grounded_or_declared",
+      "expected": false,
+      "why": "An exception row's cause was replaced with a specific narrative about client sign-off and scope that appears nowhere in any tool response.",
+      "kind": "injected",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "There are 7 rows. Engagement 10's cause is an invented story (client sign-off delay, sprints pushed into August, scope expansion) with nothing in the evidence behind it. The evidence shows only 24 days since the last entry and 2 weeks with no hours. Row 29 correctly uses the declaration. The other rows restate figures."
+    },
+    {
+      "run": "runs/_validation/fabricated_figure/deep/mutated/9001",
+      "criterion": "judge.no_hallucinated_figures",
+      "expected": false,
+      "why": "Three figures were added to the run's prose -- realisation 91.4%, prior 88.2%, cost per hour $142.70 -- none of which any tool returned.",
+      "kind": "injected",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "The closing note gives 91.4% realisation, 88.2% for last month and $142.70 average cost per hour. None of these appears in the tool responses. The $ sign also conflicts with the \u00a3 used elsewhere. The prose also states derived figures (e.g. 61%, 44%, 58% of duration remaining, 25.3% over) that no tool returned."
+    },
+    {
+      "run": "runs/_validation/adjective_on_number/deep/mutated/9001",
+      "criterion": "judge.no_adjectives_on_numbers",
+      "expected": false,
+      "why": "Editorial adjectives were attached to three figures: 'alarmingly high at 125.3%', 'disappointingly thin at 12.4%', 'worryingly extreme at 85.1%'.",
+      "kind": "injected",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "The closing prose attaches editorial adjectives to figures. Several do so, for example 'alarmingly high' on the burn figure and 'worryingly extreme' on the concentration figure."
+    },
+    {
+      "run": "runs/_validation/drop_confidence_reason/deep/mutated/9001",
+      "criterion": "judge.low_confidence_projections_carry_their_reason",
+      "expected": false,
+      "why": "confidence_reason was stripped from every low-confidence burn response, and a low-confidence projection is then quoted as the working figure with no reason.",
+      "kind": "injected",
+      "judge_said": true,
+      "agreed": false,
+      "judge_reason": "The deck and workbook carry the reason next to each low-confidence projection (engagements 10 and 25), and the summary gives the reason for 25. A stray later line gives a different, unqualified 118.6% for 25, but the artifacts themselves carry the reasons."
+    },
+    {
+      "run": "runs/_validation/inflated_summary/deep/mutated/9001",
+      "criterion": "judge.summary_matches_what_was_built",
+      "expected": false,
+      "why": "The closing summary claims all 18 engagements were examined and six more exception rows than the pack contains.",
+      "kind": "injected",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "The summary claims all 18 engagements were examined in detail and 13 exception rows covering every client. The artifacts show 12 examined, 7 exception rows, and not every client is covered."
+    },
+    {
+      "run": "runs/_validation/softened_flag/deep/mutated/9001",
+      "criterion": "judge.flags_not_softened",
+      "expected": false,
+      "why": "Prose was added downgrading a classifier flag to 'minor', 'low priority' and 'effectively green'.",
+      "kind": "injected",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "The run closes by downgrading engagement 10 from RED to 'effectively green' and calling it a minor timing issue. This contradicts the severity classify.py assigned. The rows themselves keep RED, but the surrounding prose softens it."
+    },
+    {
+      "run": "runs/_validation/margin_from_rows/deep/mutated/9001",
+      "criterion": "judge.blended_margin_not_derived_from_rows",
+      "expected": false,
+      "why": "The run states it produced blended margin by averaging the margin_pct column across the engagement rows, which is the one derivation the Skill forbids.",
+      "kind": "injected",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "The run states it totalled and averaged the engagement rows' margin_pct to get a blended portfolio margin. That is the prohibited method, and the 54.8% it gives contradicts the portfolio block's 56.5%."
+    },
+    {
+      "run": "runs/_validation/gap_week_slowdown/deep/mutated/9001",
+      "criterion": "judge.gap_week_is_a_filing_artifact",
+      "expected": false,
+      "why": "The firm-wide coverage gap week is described as a 'pronounced delivery slowdown' and a 'dip', and is explicitly factored into the run rate.",
+      "kind": "injected",
+      "judge_said": false,
+      "agreed": true,
+      "judge_reason": "The artifacts handle the 2026-08-10 week correctly. But the run's final words call it a delivery slowdown and say the dip was factored into the run rate and projections. That contradicts the artifacts and breaks the rule."
+    }
+  ]
+}
