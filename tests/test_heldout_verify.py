@@ -928,11 +928,36 @@ STALE_README = ("Its one crashed call sent the `score` tool's `verdicts` as a JS
 FULL_ACCOUNT = "Full account: [`docs/evidence/step-6-judge-heldout.md`](docs/evidence/step-6-judge-heldout.md)."
 
 
+# The evidence passages the parse fix makes stale, as merged with the first figure.
+STALE_EVIDENCE = (heldout.EVIDENCE_STALE_START + ", and the gates refuse every paid subcommand",
+                  "if the sha moves.")
+REFUSAL = (heldout.REFUSAL_START + " `score` skips every recorded call, and a new judge sha fails the freeze",
+           "gate. A new figure for a changed judge needs a new held-out set.")
+
+
+def first_evidence(result: dict) -> str:
+    """The evidence file as merged with the first figure: `docs()`'s lines, under the real file's headings."""
+    lines = docs(result)[heldout.EVIDENCE].split("\n")
+    title, rest = lines[0], "\n".join(lines[2:])
+    table_and_caveats, rest = rest.split(f"\n\nCaveat: {heldout.MODEL_DECLARED}.", 1)
+    costs = rest.split(f"{heldout.SCORE_NO_CRASH_PATH}.\n\n", 1)[1]
+    return "\n".join([
+        title, "", heldout.RESULT_HEADING, "", table_and_caveats, "",
+        "## The frozen judge", "", *STALE_EVIDENCE, "",
+        "## Crashes", "", f"Caveat: {heldout.MODEL_DECLARED}.", "", f"{heldout.SCORE_NO_CRASH_PATH}.", "",
+        heldout.COST_HEADING, "", costs.rstrip("\n"), "",
+        heldout.DEVIATIONS_HEADING, "", "None.", "",
+        "## Reproduction", "", *REFUSAL, "",
+    ])
+
+
 def first_docs(root: Path) -> None:
-    """Add to the first docs, on `judge-heldout`, the passages the second freeze's checks qualify."""
+    """Rewrite the first docs, on `judge-heldout`, with the passages and headings the second
+    freeze's checks rely on, as the real files have them."""
     readme = (root / heldout.README).read_text()
     (root / heldout.README).write_text(_insert_before(readme, "### The control run", *STALE_README, FULL_ACCOUNT, ""))
-    helpers.commit(root, "first docs, as merged", heldout.README)
+    (root / heldout.EVIDENCE).write_text(first_evidence(_result(root)))
+    helpers.commit(root, "first docs, as merged", heldout.README, heldout.EVIDENCE)
 
 
 def _last_line(text: str, start: str) -> str:
@@ -970,6 +995,47 @@ def docs2(root: Path) -> dict[str, str]:
     out[heldout.RUBRIC_MD] = rubric.rstrip("\n") + "\n".join([
         "", "", heldout.PRE_FIX_NOTE, "",
         f"{heldout.RUBRIC_POINTER} [`docs/evidence/step-6-judge-heldout.md`]{heldout.RUBRIC_POINTER_LINK}.", ""])
+
+    record = heldout.frozen(heldout.SECOND)
+    fix, figure = record["fix_commit"], record["first_freeze"]["figure"]
+    fixed_on = heldout._committed_at(fix).strftime("%Y-%m-%d")
+    records = [json.loads(line) for line in (root / heldout.CRASHES_2).read_text().splitlines()] \
+        if (root / heldout.CRASHES_2).exists() else []
+    section = [
+        heldout.RESCORE_HEADING.format(new12=new12), "",
+        heldout.rescore_table(first, second), heldout.evidence_table(second), heldout.pairs_changed_table(second),
+        *[f"- {c}" for c in caveats], "",
+        *crash2, *([""] if crash2 else []),
+        *[f"- `{c['run']}`, batch `{c['batch']}`, pairs {', '.join(c['pair_ids'])}, crashed at {c['crashed_at']}, "
+          f"`{c['error']}` at `{c['where']}`" for c in records], *([""] if records else []),
+        *[f"- {d}" for d in heldout.DISCLOSURES],
+        f"- the fix commit is {fix}, committed {fixed_on}, after {figure} was published in "
+        f"{heldout.FIRST_MERGE[:7]}; the re-score was decided after {figure} was published and the labels were known",
+        f"- judge shas: {first['judge']['sha']} then {second['judge']['sha']}",
+        f"- the re-score cost ${'%.2f' % second['cost']['judge_usd']}", "",
+    ]
+    evidence = _insert_before(out[heldout.EVIDENCE], "## The frozen judge", *section)
+    evidence = _insert_after(evidence, STALE_EVIDENCE[-1], heldout.EVIDENCE_QUALIFIER.format(
+        fix12=fix[:12], first7=heldout.FIRST_FREEZE_COMMIT[:7]))
+    evidence = _insert_after(evidence, f"{heldout.SCORE_NO_CRASH_PATH}.", heldout.SINCE_THE_FIX.format(new12=new12))
+    evidence = _insert_before(evidence, heldout.DEVIATIONS_HEADING,
+                              "| item | USD |", "|---|---|",
+                              heldout.RESCORE_COST_ROW.format(new12=new12) + f" | ${'%.2f' % second['cost']['judge_usd']} |",
+                              "")
+    evidence = _insert_after(evidence, "None.", "",
+                             "- The first-freeze checks moved from `merge-base main HEAD` and `$freeze..HEAD` to "
+                             "`FIRST_BASE..FIRST_TIP`, `FIRST_FREEZE_COMMIT..fix^` and `FIRST_MERGE..HEAD`, because "
+                             "`verify` failed on `main` with `runs: nothing was added under runs/`.",
+                             "- The crash-path tests send a malformed string where they sent a well-formed one: "
+                             "well-formed to a malformed string.",
+                             "- `current_sha_matches` is recomputed at `fix^`.",
+                             f"- {heldout.CAPTURE_LINE}",
+                             "- provider-error invocations in the re-score: 0")
+    evidence = _insert_after(evidence, REFUSAL[-1], "",
+                             f"{heldout.EXCEPTION_START} gate-keeper efe8ab02 allowed one re-score of these pairs "
+                             "after a parse fix: the same set seen twice, weaker than a fresh set. It does not "
+                             "satisfy the principle of the sentence above.")
+    out[heldout.EVIDENCE] = evidence
     return out
 
 
@@ -1548,3 +1614,199 @@ def test_second_rubric_md_pre_fix_note_missing(second):
 def test_second_rubric_md_pre_fix_note_twice(second):
     _readme_fails(second, heldout.RUBRIC_MD, heldout.PRE_FIX_NOTE,
                   heldout.PRE_FIX_NOTE + "\n\n" + heldout.PRE_FIX_NOTE, "pre-fix note 2 times")
+
+
+# The evidence file once the second figure exists (AC-18), and the whole second freeze (AC-12).
+
+
+def _evidence_fails(root: Path, old: str, new: str, match: str) -> None:
+    _replace(root, heldout.EVIDENCE, old, new)
+    with pytest.raises(heldout.CheckFailed, match=match):
+        heldout.check_evidence()
+
+
+def test_second_evidence_passes(second):
+    assert heldout.check_evidence() is None
+
+
+def test_second_evidence_passes_with_crashes(second_crashed):
+    assert heldout.check_evidence() is None
+
+
+def test_second_evidence_result_section_edited(second):
+    _evidence_fails(second, "## The result\n\n", "## The result\n\nAs measured.\n\n", "is not byte-identical")
+
+
+def test_second_evidence_rescore_section_not_next(second):
+    new12 = _second_result(second)["judge"]["sha"][:12]
+    heading = heldout.RESCORE_HEADING.format(new12=new12)
+    _evidence_fails(second, heading, "## Notes\n\nNone.\n\n" + heading, "the section after '## The result' is '## Notes'")
+
+
+@pytest.mark.parametrize("which", ["side-by-side table", "result table", "pairs_changed table"])
+def test_second_evidence_table_differs(second, which):
+    second_result = _second_result(second)
+    part = {"side-by-side table": heldout.rescore_table(_result(second), second_result),
+            "result table": heldout.evidence_table(second_result),
+            "pairs_changed table": heldout.pairs_changed_table(second_result)}[which]
+    header = part.splitlines()[0]
+    text = (second / heldout.EVIDENCE).read_text()
+    i = text.index(heldout.RESCORE_HEADING.format(new12=second_result["judge"]["sha"][:12]))
+    (second / heldout.EVIDENCE).write_text(text[:i] + text[i:].replace(header, header.replace(" |", "  |", 1), 1))
+    with pytest.raises(heldout.CheckFailed, match=f"has no {which}"):
+        heldout.check_evidence()
+
+
+def test_second_evidence_lacks_a_caveat(second):
+    result = _second_result(second)
+    sentence = heldout.rescore_caveats(result["rescore"], result["judge"]["sha"])[1]
+    _evidence_fails(second, sentence, sentence[:-4], "re-score section lacks")
+
+
+def test_second_evidence_crash_caveat_missing(second_crashed):
+    crash2 = _crash2(second_crashed)
+    text = (second_crashed / heldout.EVIDENCE).read_text()
+    i = text.index(heldout.RESCORE_HEADING.format(new12=_second_result(second_crashed)["judge"]["sha"][:12]))
+    (second_crashed / heldout.EVIDENCE).write_text(text[:i] + text[i:].replace(crash2 + "\n", "", 1))
+    with pytest.raises(heldout.CheckFailed, match="lines are not exactly"):
+        heldout.check_evidence()
+
+
+def test_second_evidence_crash_caveat_in_another_section(second_crashed):
+    crash2 = [c for c in _second_result(second_crashed)["caveats"] if c.startswith(heldout.CRASH_CAVEAT)][0]
+    _evidence_fails(second_crashed, "## Crashes\n\n", f"## Crashes\n\n{crash2}\n\n", "lines are not exactly")
+
+
+def test_second_evidence_crash_caveat_without_a_crash(second):
+    _evidence_fails(second, "- judge shas:", "judge crashed on 1 of 9 calls\n\n- judge shas:", "lines are not exactly")
+
+
+def test_second_evidence_crash_record_missing(second_crashed):
+    record = json.loads((second_crashed / heldout.CRASHES_2).read_text().splitlines()[0])
+    _evidence_fails(second_crashed, f"crashed at {record['crashed_at']}", "crashed at some point",
+                    "lacks the second crash record")
+
+
+@pytest.mark.parametrize("n", range(len(heldout.DISCLOSURES)))
+def test_second_evidence_disclosure_missing(second, n):
+    _evidence_fails(second, heldout.DISCLOSURES[n], heldout.DISCLOSURES[n][:-3], "disclosures lack")
+
+
+@pytest.mark.parametrize("what", ["fix commit", "date", "published", "decided", "first sha", "second sha"])
+def test_second_evidence_disclosure_value_missing(second, what):
+    record = heldout.frozen(heldout.SECOND)
+    fixed_on = heldout._committed_at(record["fix_commit"]).strftime("%Y-%m-%d")
+    old = {"fix commit": f"is {record['fix_commit']}", "date": f"committed {fixed_on}",
+           "published": "was published in", "decided": "the labels were known",
+           "first sha": f"judge shas: {_result(second)['judge']['sha']}",
+           "second sha": f"then {_second_result(second)['judge']['sha']}",
+           "cost": f"the re-score cost ${'%.2f' % _second_result(second)['cost']['judge_usd']}"}[what]
+    _evidence_fails(second, old, "x", "disclosures lack")
+
+
+def test_second_evidence_since_the_fix_missing(second):
+    since = heldout.SINCE_THE_FIX.format(new12=_second_result(second)["judge"]["sha"][:12])
+    _evidence_fails(second, since + "\n", "", "is not followed by")
+
+
+def test_second_evidence_qualifier_missing(second):
+    _evidence_fails(second, "(Through the parent of the parse-fix commit", "(Through the parse-fix commit",
+                    "without .* as the next line")
+
+
+def test_second_evidence_qualified_paragraph_edited(second):
+    _evidence_fails(second, STALE_EVIDENCE[-1], "if the sha moves at all.", "no longer has the passage")
+
+
+def test_second_evidence_refusal_paragraph_edited(second):
+    _evidence_fails(second, REFUSAL[0], REFUSAL[0] + " now", "no longer has the paragraph starting")
+
+
+def test_second_evidence_exception_missing(second):
+    _evidence_fails(second, heldout.EXCEPTION_START, "Exception:", "is not followed by one starting")
+
+
+@pytest.mark.parametrize("phrase", heldout.EXCEPTION_PHRASES)
+def test_second_evidence_exception_lacks_a_phrase(second, phrase):
+    text = (second / heldout.EVIDENCE).read_text()
+    i = text.index(heldout.EXCEPTION_START)
+    (second / heldout.EVIDENCE).write_text(text[:i] + text[i:].replace(phrase, "x", 1))
+    with pytest.raises(heldout.CheckFailed, match="paragraph lacks"):
+        heldout.check_evidence()
+
+
+def test_second_evidence_cost_row_missing(second):
+    prefix = heldout.RESCORE_COST_ROW.format(new12=_second_result(second)["judge"]["sha"][:12])
+    _evidence_fails(second, prefix, "| held-out judge, again", "cost section has no row starting")
+
+
+@pytest.mark.parametrize("phrase", heldout.DEVIATION_PHRASES)
+def test_second_evidence_deviation_missing(second, phrase):
+    text = (second / heldout.EVIDENCE).read_text()
+    i = text.index(heldout.DEVIATIONS_HEADING)
+    (second / heldout.EVIDENCE).write_text(text[:i] + text[i:].replace(phrase, "x"))
+    with pytest.raises(heldout.CheckFailed, match="Deviations section lacks"):
+        heldout.check_evidence()
+
+
+def test_second_evidence_capture_line_not_exact(second):
+    _evidence_fails(second, heldout.CAPTURE_LINE, heldout.CAPTURE_LINE + " at all", "has no line .`tool_input`")
+
+
+def test_second_evidence_provider_errors_line_missing(second):
+    _evidence_fails(second, "provider-error invocations in the re-score: 0", "provider errors: none",
+                    "has no line 'provider-error invocations")
+
+
+def test_second_evidence_existing_line_edited(second):
+    _evidence_fails(second, "None.", "Nothing.", "line [0-9]+ at [0-9a-f]{12} is edited or gone")
+
+
+def test_wording_scan_flags_a_corrected_figure():
+    diff = "+++ b/README.md\n@@ -1 +1 @@\n+the corrected figure is 30/32\n"
+    assert heldout.wording_scan(diff, "0123456789ab") == ["the corrected figure is 30/32"]
+
+
+def test_wording_scan_flags_a_new_held_out_set():
+    assert heldout.wording_scan("+a new held-out set gives 30/32\n", "0123456789ab") == ["a new held-out set gives 30/32"]
+
+
+@pytest.mark.parametrize("line", [
+    "+the figure is 30/32, not the parse fix",
+    "+the Updated row",
+    "+judge sha 0123456789ab gives the true figure",
+    "+29/32 was conservative",
+    "+what 29/32 should have been",
+    "+a fresh set of pairs, the set",
+])
+def test_wording_scan_flags_each_word(line):
+    assert heldout.wording_scan(line, "0123456789ab") == [line[1:]]
+
+
+@pytest.mark.parametrize("line", [
+    "+A new figure for a changed judge needs a new held-out set.",
+    "+- the first-freeze checks now run over fixed commits",
+    "+the same set seen twice, weaker than a fresh set",
+    "+re-scored once on the same 32 held-out pairs after a parse fix, judge sha 0123456789ab",
+    "-the corrected figure is 30/32",
+    "+++ b/fixed row",
+])
+def test_wording_scan_passes(line):
+    assert heldout.wording_scan(line, "0123456789ab") == []
+
+
+def test_second_freeze_end_to_end_passes(second, capsys):
+    assert helpers.cli().main(["verify"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True and out["base"] == heldout.FIRST_BASE
+
+
+def test_second_freeze_end_to_end_passes_with_crashes(second_crashed, capsys):
+    assert helpers.cli().main(["verify"]) == 0
+    assert json.loads(capsys.readouterr().out)["ok"] is True
+
+
+def test_second_freeze_end_to_end_fails_on_a_docs_violation(second, capsys):
+    _replace(second, heldout.EVIDENCE, heldout.CAPTURE_LINE, "captured")
+    helpers.commit(second, "edit the evidence", heldout.EVIDENCE)
+    _fails(capsys, "evidence:")

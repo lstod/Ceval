@@ -3051,12 +3051,14 @@ def check_readme_second(result: dict[str, Any], readme: str, section: str) -> No
 
 
 def check_evidence() -> None:
-    """AC-25's checked parts of the evidence file. Returns None; raises CheckFailed on the first violation."""
+    """AC-25's checked parts of the evidence file. Returns None; raises CheckFailed on the first violation.
+    Once the second freeze exists, `check_evidence_second()` runs too."""
     result = _read_json(AGREEMENT, "evidence")
     text = _read_text(EVIDENCE, "evidence")
     if evidence_table(result) not in text:
         raise CheckFailed(f"evidence: {EVIDENCE} has no result table equal to {AGREEMENT}")
-    _check_conditionals(result, text, text, EVIDENCE, "evidence")
+    second = path(FREEZE_2).exists()
+    _check_conditionals(result, text, text, EVIDENCE, "evidence", crashes=not second)
     if MODEL_DECLARED not in text:
         raise CheckFailed(f"evidence: {EVIDENCE} lacks {MODEL_DECLARED!r}")
     if SCORE_NO_CRASH_PATH not in text:
@@ -3064,6 +3066,189 @@ def check_evidence() -> None:
     for name, usd in _costs(result):
         if "%.2f" % usd not in text:
             raise CheckFailed(f"evidence: {EVIDENCE} lacks the {name} cost {'%.2f' % usd}")
+    if second:
+        check_evidence_second(result, text)
+
+
+RESULT_HEADING = "## The result"
+RESCORE_HEADING = "## The re-score under judge sha {new12}"
+DEVIATIONS_HEADING = "## Deviations"
+EVIDENCE_STALE_START = "`git diff <freeze>..HEAD -- rubric/judge.py eval/provider.py` is empty"
+EVIDENCE_QUALIFIER = ("(Through the parent of the parse-fix commit `{fix12}`; since 2026-12-09 the judge-unchanged "
+                      "check runs from `{first7}` to that commit, see Deviations.)")
+SINCE_THE_FIX = ("Since the parse fix (judge sha {new12}), a verdicts string that decodes to a list of objects is "
+                 "read; a string that does not, like h-025's captured reply, still stops a scoring run.")
+REFUSAL_START = "Re-scoring is refused:"
+EXCEPTION_START = "Exception, ruled 2026-12-09:"
+EXCEPTION_PHRASES = ("efe8ab02", "the same set seen twice, weaker than a fresh set",
+                     "does not satisfy the principle of the sentence above")
+DISCLOSURES = (
+    "list replies are read exactly as before",
+    "scripts/score.py and scripts/validate_judge.py stop on a reply whose verdicts is a string",
+    "a narrow, disclosed exception to the judge-heldout non-goal, ruled by gate-keeper efe8ab02 on 2026-12-09",
+    "the parse fix would not have parsed h-025's captured reply, which is not valid JSON, and the first reply "
+    "was never captured",
+)
+CAPTURE_LINE = ("`tool_input` on the second judge log's rows is captured by a profile hook in "
+                "`rubric/validation/heldout.py`; `rubric/judge.py` contains no capture code")
+PROVIDER_ERRORS_LINE = re.compile(r"provider-error invocations in the re-score: [0-9]+")
+DEVIATION_PHRASES = ("FIRST_BASE..FIRST_TIP", "FIRST_FREEZE_COMMIT..fix^", "FIRST_MERGE..HEAD",
+                     "runs: nothing was added under runs/", "well-formed to a malformed string", "current_sha_matches")
+
+
+def rescore_table(first: dict[str, Any], second: dict[str, Any]) -> str:
+    """The evidence doc's side-by-side table of the two scorings, from their agreement files."""
+    lines = ["| scoring | judge sha | calls | crashes | agreement | sensitivity | specificity | USD |",
+             "|---|---|---|---|---|---|---|---|"]
+    for name, r in (("first, as measured", first), ("second, re-scored once", second)):
+        c, jc = r["judge_vs"]["consensus"], r["judge_crashes"]
+        lines.append(f"| {name} | {r['judge']['sha'][:12]} | {jc['calls']} | {jc['crashed']} "
+                     f"| {_cell(c['agreement'])} | {_cell(c['sensitivity'])} | {_cell(c['specificity'])} "
+                     f"| ${'%.2f' % r['cost']['judge_usd']} |")
+    return "\n".join(lines) + "\n"
+
+
+def pairs_changed_table(result: dict[str, Any]) -> str:
+    """The evidence doc's table of the pairs whose verdict differs between the two scorings."""
+    def verdict(v: dict[str, Any]) -> str:
+        return "judge error" if v["judge_error"] else ("pass" if v["passed"] else "fail")
+
+    lines = ["| pair | criterion | first | second | consensus | attribution | read via parse fix |",
+             "|---|---|---|---|---|---|---|"]
+    for x in result["rescore"]["pairs_changed"]:
+        lines.append(f"| {x['pair_id']} | `{x['criterion']}` | {verdict(x['first'])} | {verdict(x['second'])} "
+                     f"| {({True: 'pass', False: 'fail'}).get(x['consensus'], 'tie')} | {x['attribution']} "
+                     f"| {'yes' if x['read_via_parse_fix'] else 'no'} |")
+    return "\n".join(lines) + "\n"
+
+
+def _next_text(lines: list[str], i: int) -> int | None:
+    """The index of the first non-blank line after line `i`, or None."""
+    return next((n for n in range(i + 1, len(lines)) if lines[n].strip()), None)
+
+
+def check_evidence_second(result: dict[str, Any], text: str) -> None:
+    """The evidence doc once the second figure exists: "## The result" as merged, the re-score section
+    right after it, the crash caveats where they belong, the qualified passages, the cost row and the
+    Deviations entries, with every existing line kept."""
+    record = frozen(SECOND)
+    second = _read_json(AGREEMENT_2, "evidence")
+    new12 = second["judge"]["sha"][:12]
+    lines = text.splitlines()
+
+    then = _committed_text(FIRST_MERGE, EVIDENCE, "evidence")
+    result_now = _section(text, RESULT_HEADING)
+    if result_now is None or result_now != _section(then, RESULT_HEADING):
+        raise CheckFailed(f"evidence: {RESULT_HEADING!r} is not byte-identical to FIRST_MERGE {FIRST_MERGE[:12]}")
+    heading = RESCORE_HEADING.format(new12=new12)
+    after = next((line for line in lines[lines.index(RESULT_HEADING) + 1:] if line.startswith("## ")), None)
+    if after != heading:
+        raise CheckFailed(f"evidence: the section after {RESULT_HEADING!r} is {after!r}, not {heading!r}")
+    section = _section(text, heading)
+    flat = _flat(section)
+    for name, part in (("side-by-side table", rescore_table(result, second)),
+                       (f"result table of {AGREEMENT_2}", evidence_table(second)),
+                       ("pairs_changed table", pairs_changed_table(second))):
+        if part not in section + "\n":
+            raise CheckFailed(f"evidence: the re-score section has no {name} equal to the JSON")
+    for sentence in rescore_caveats(second["rescore"], second["judge"]["sha"]):
+        if _flat(sentence) not in flat:
+            raise CheckFailed(f"evidence: the re-score section lacks {sentence!r}")
+
+    wanted = [(h, c) for h, r in ((RESULT_HEADING, result), (heading, second)) for c in _crash_lines([r])]
+    found, current = [], None
+    for line in lines:
+        if line.startswith("## "):
+            current = line
+        elif line.startswith(CRASH_CAVEAT):
+            found.append((current, line))
+    if found != wanted:
+        raise CheckFailed(f"evidence: the {CRASH_CAVEAT!r} lines are not exactly the first agreement's in "
+                          f"{RESULT_HEADING!r} and the second's in the re-score section")
+    for c in read_crashes(SECOND):
+        if c["crashed_at"] not in section or c["where"] not in section or \
+                not all(i in section for i in c["pair_ids"]):
+            raise CheckFailed(f"evidence: the re-score section lacks the second crash record of {c['crashed_at']}")
+
+    figure = record["first_freeze"]["figure"]
+    fix = record["fix_commit"]
+    disclosures = [*DISCLOSURES, f"after {figure} was published in {FIRST_MERGE[:7]}",
+                   f"the re-score was decided after {figure} was published and the labels were known",
+                   fix, result["judge"]["sha"], second["judge"]["sha"], "%.2f" % second["cost"]["judge_usd"]]
+    for d in disclosures:
+        if _flat(d) not in flat:
+            raise CheckFailed(f"evidence: the re-score section's disclosures lack {d!r}")
+    fixed_on = _committed_at(fix).strftime("%Y-%m-%d")
+    if not any(fix in line and fixed_on in line for line in section.splitlines()):
+        raise CheckFailed(f"evidence: the re-score section's disclosures lack the fix commit {fix} with its "
+                          f"committer date {fixed_on}")
+
+    i = next((n for n, line in enumerate(lines) if line.startswith(SCORE_NO_CRASH_PATH)), None)
+    since = SINCE_THE_FIX.format(new12=new12)
+    j = None if i is None else _next_text(lines, i)
+    if j is None or lines[j] != since:
+        raise CheckFailed(f"evidence: {SCORE_NO_CRASH_PATH!r} is not followed by {since!r}")
+
+    block = _first_paragraph(EVIDENCE, lambda line: line.startswith(EVIDENCE_STALE_START), "evidence")
+    _qualified(EVIDENCE, text, block,
+               EVIDENCE_QUALIFIER.format(fix12=fix[:12], first7=FIRST_FREEZE_COMMIT[:7]), "evidence")
+
+    block = _first_paragraph(EVIDENCE, lambda line: line.startswith(REFUSAL_START), "evidence")
+    at = next((n for n in range(len(lines) - len(block) + 1) if lines[n:n + len(block)] == block), None)
+    if at is None:
+        raise CheckFailed(f"evidence: {EVIDENCE} no longer has the paragraph starting {REFUSAL_START!r} unchanged")
+    j = _next_text(lines, at + len(block) - 1)
+    if j is None or not lines[j].startswith(EXCEPTION_START):
+        raise CheckFailed(f"evidence: the paragraph starting {REFUSAL_START!r} is not followed by one starting "
+                          f"{EXCEPTION_START!r}")
+    first, last = _paragraph(lines, j)
+    exception = _flat("\n".join(lines[first:last + 1]))
+    for phrase in EXCEPTION_PHRASES:
+        if phrase not in exception:
+            raise CheckFailed(f"evidence: the {EXCEPTION_START!r} paragraph lacks {phrase!r}")
+
+    cost = _section(text, COST_HEADING) or ""
+    usd = "%.2f" % second["cost"]["judge_usd"]
+    prefix = RESCORE_COST_ROW.format(new12=new12)
+    if not any(line.startswith(prefix) and _usd_in(usd, line) for line in cost.splitlines()):
+        raise CheckFailed(f"evidence: the cost section has no row starting {prefix!r} with ${usd}")
+
+    deviations = _section(text, DEVIATIONS_HEADING)
+    if deviations is None:
+        raise CheckFailed(f"evidence: {EVIDENCE} has no {DEVIATIONS_HEADING!r} section")
+    entries = [line.strip().removeprefix("- ") for line in deviations.splitlines()]
+    for phrase in DEVIATION_PHRASES:
+        if phrase not in _flat(deviations):
+            raise CheckFailed(f"evidence: the Deviations section lacks {phrase!r}")
+    if CAPTURE_LINE not in entries:
+        raise CheckFailed(f"evidence: the Deviations section has no line {CAPTURE_LINE!r}")
+    if not any(PROVIDER_ERRORS_LINE.fullmatch(e) for e in entries):
+        raise CheckFailed("evidence: the Deviations section has no line 'provider-error invocations in the "
+                          "re-score: <e>'")
+    _kept_lines(EVIDENCE, record["branch_base"], text, "evidence")
+
+
+WORDING_SCOPE = r"\d+/32|b0ad73508a41|{new12}|\bfigure|\brow\b|held-out pairs|held-out set|\bthe set\b"
+WORDING_ALLOWED = ("weaker than a fresh set", "needs a new held-out set")
+WORDING_FORBIDDEN = ("corrected", "fixed", "revised", "updated", "replacing", "true figure", "conservative",
+                     "understated", "should have been", "fresh set", "new set", "new held-out set",
+                     "fresh held-out set", "not the parse fix", "not to the parse fix")
+
+
+def wording_scan(diff_text: str, new12: str) -> list[str]:
+    """The added lines of a `git diff -U0` that name a figure, row, sha or set and call it corrected,
+    fixed, new and the like (AC-19). Empty when the wording is clean."""
+    scope = re.compile(WORDING_SCOPE.replace("{new12}", re.escape(new12)), re.I)
+    forbidden = re.compile(r"\b(?:" + "|".join(re.escape(w) for w in WORDING_FORBIDDEN) + r")\b", re.I)
+    allowed = re.compile("|".join(re.escape(w) for w in WORDING_ALLOWED), re.I)
+    hits = []
+    for line in diff_text.splitlines():
+        if not line.startswith("+") or line.startswith("+++"):
+            continue
+        added = line[1:]
+        if scope.search(added) and forbidden.search(allowed.sub(" ", added)):
+            hits.append(added)
+    return hits
 
 
 def check_judge_crashes_json(which: Freeze = FIRST) -> None:
