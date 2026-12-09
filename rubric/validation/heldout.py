@@ -2242,11 +2242,13 @@ def agreement_inputs(which: Freeze = FIRST) -> tuple[list[dict[str, Any]], dict[
     return rows, labels["a"], labels["b"], judged, log, crashes
 
 
-def agree() -> dict[str, Any]:
-    """Write heldout-agreement.json from the committed set, the effective labels and both judge logs."""
+def agree(which: Freeze = FIRST) -> dict[str, Any]:
+    """Write `which`'s agreement file from the committed set, the effective labels and its judge logs."""
+    if which is FIRST:
+        first_closed("agree with --freeze 2")
     sha_gate()
-    result = agreement_result(freeze_gate())
-    path(AGREEMENT).write_text(json.dumps(result, indent=2) + "\n")
+    result = agreement_result(second_gate() if which is SECOND else freeze_gate(), which)
+    path(which.agreement).write_text(json.dumps(result, indent=2) + "\n")
     return {"pairs": result["set"]["pairs"], "judge_vs_consensus": result["judge_vs"]["consensus"]["agreement"],
             "class_floor_met": result["consensus"]["class_floor_met"],
             "agreement_low": result["labellers"]["agreement_low"], "cost": result["cost"]}
@@ -2318,27 +2320,110 @@ def agreement_result(record: dict[str, Any], which: Freeze = FIRST, current_sha:
         },
         "caveats": caveats(figures, frozen_sha, models[0]),
     }
+    if which is SECOND:
+        result["cost"]["spent_by_this_scoring_usd"] = result["cost"]["judge_usd"]
+        result["rescore"] = rescore_block(rows, a, b, judged, log)
+        result["caveats"] += rescore_caveats(result["rescore"], frozen_sha)
     return result
 
 
+def _row_of(log: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    return {v["pair_id"]: row for row in log for v in row["verdicts"]}
+
+
+def decoded(row: dict[str, Any]) -> bool:
+    """Whether a second-log row's reply sent at least one `verdicts` string the parse fix decoded."""
+    return any(verdicts_shape(x) == "string" for x in row.get("tool_input") or [])
+
+
+def rescore_block(rows: list[dict[str, Any]], a: dict[str, bool], b: dict[str, bool],
+                  judged: dict[str, tuple[bool, bool]], log: list[dict[str, Any]]) -> dict[str, Any]:
+    """The second agreement's `rescore` block: the first figure beside it, and every pair whose
+    verdict differs between the two judge logs. Every call of the second scoring was a new sample,
+    so each difference is attributed to resampling; `read_via_parse_fix` says only how the new reply
+    was read."""
+    first = json.loads(path(AGREEMENT).read_text())
+    first_judged = {v["pair_id"]: (bool(v["passed"]), bool(v["judge_error"]))
+                    for row in read_judge_log(FIRST) for v in row["verdicts"]}
+    row_of = _row_of(log)
+    changed = []
+    for r in sorted(rows, key=lambda r: r["pair_id"]):
+        i = r["pair_id"]
+        if first_judged.get(i) == judged[i]:
+            continue
+        before = first_judged.get(i, (False, True))
+        changed.append({
+            "pair_id": i, "criterion": r["criterion"],
+            "first": {"passed": before[0], "judge_error": before[1]},
+            "second": {"passed": judged[i][0], "judge_error": judged[i][1]},
+            "consensus": consensus(a[i], b[i]),
+            "attribution": "resampling",
+            "read_via_parse_fix": decoded(row_of[i]),
+        })
+    strings = [row for row in log if decoded(row)]
+    c = first["judge_vs"]["consensus"]
+    return {
+        "first": {"agreement": AGREEMENT, "judge_sha": frozen(FIRST)["judge_sha"],
+                  "judge_vs_consensus": {k: c[k] for k in ("agreement", "sensitivity", "specificity")}},
+        "same_set": {"sha256": path(SHA).read_text().split()[0], "pairs": len(rows)},
+        "pairs_changed": changed,
+        "attributed": {"resampling": len(changed)},
+        "read_via_parse_fix_pairs": [x["pair_id"] for x in changed if x["read_via_parse_fix"]],
+        "calls": len(log),
+        "decoded_string_calls": len(strings),
+        "decoded_string_pairs": sorted(v["pair_id"] for row in strings for v in row["verdicts"]),
+    }
+
+
+def rescore_caveats(block: dict[str, Any], frozen_sha: str) -> list[str]:
+    """The second agreement's own caveats: the same set seen twice, what changed, what was decoded."""
+    k, flagged = len(block["pairs_changed"]), block["read_via_parse_fix_pairs"]
+    out = [f"re-scored once on the same {block['same_set']['pairs']} held-out pairs after a parse fix, judge sha "
+           f"{frozen_sha[:12]}: the set and its labels were seen before this scoring, so this is the same set "
+           f"seen twice, weaker than a fresh set"]
+    if k == 0:
+        out.append("0 pairs differ from the first scoring")
+    else:
+        ids = ", ".join(x["pair_id"] for x in block["pairs_changed"])
+        out.append(f"{k} pair(s) differ from the first scoring ({ids}); every call in this scoring was a new "
+                   f"sample, so each difference is attributed to resampling; {len(flagged)} of them "
+                   f"({', '.join(flagged) or 'none'}) were read only because of the parse fix, their new reply "
+                   f"having sent verdicts as a string that decoded, which the judge before the fix would have "
+                   f"crashed on")
+    d, calls = block["decoded_string_calls"], block["calls"]
+    if d == 0:
+        out.append(f"the parse fix decoded 0 of {calls} calls, so it touched no verdict")
+    else:
+        out.append(f"the parse fix decoded {d} of {calls} calls (pairs {', '.join(block['decoded_string_pairs'])})")
+    return out
+
+
 def report() -> tuple[str, str | None]:
-    """(summary for stdout, warning for stderr or None). Never refuses: a moved judge only warns."""
+    """(summary for stdout, warning for stderr or None). Never refuses: a moved judge only warns.
+    With a second freeze, both summaries, the first one first, and the warning is against the latest."""
     if not path(FREEZE).exists():
         return f"not frozen: {FREEZE} does not exist", None
-    record = frozen()
+    freezes = [FIRST] + ([SECOND] if path(FREEZE_2).exists() else [])
+    latest = frozen(freezes[-1])
     current = judge_sha()
     warning = None
-    if current != record["judge_sha"]:
+    if current != latest["judge_sha"]:
         warning = (
-            f"WARNING: judge sha {current} differs from frozen {record['judge_sha']}; the "
-            f"held-out figure applies to {record['judge_sha']} only"
+            f"WARNING: judge sha {current} differs from frozen {latest['judge_sha']}; the "
+            f"held-out figure applies to {latest['judge_sha']} only"
         )
-    lines = [f"judge sha {record['judge_sha']} ({record['judge_model']}), frozen {record['frozen_at']}"]
-    agreement = path(AGREEMENT)
-    if agreement.exists():
-        lines.append(summary_lines(json.loads(agreement.read_text())))
-    else:
-        lines.append(f"no agreement yet: {AGREEMENT} does not exist")
+    lines = []
+    for which in freezes:
+        record = frozen(which)
+        if len(freezes) > 1:
+            label = "(as measured)" if which is FIRST else "(re-scored once on the same set after a parse fix)"
+            lines.append(f"{'first' if which is FIRST else 'second'} freeze {record['judge_sha'][:12]} {label}")
+        lines.append(f"judge sha {record['judge_sha']} ({record['judge_model']}), frozen {record['frozen_at']}")
+        agreement = path(which.agreement)
+        if agreement.exists():
+            lines.append(summary_lines(json.loads(agreement.read_text())))
+        else:
+            lines.append(f"no agreement yet: {which.agreement} does not exist")
     return "\n".join(lines), warning
 
 

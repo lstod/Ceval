@@ -12,8 +12,8 @@
     scripts/heldout.py score [--freeze {1,2}] [--provider anthropic]
                                                  paid: the frozen judge on the set, resumable;
                                                  exit 3 when a crashed call waits for its re-sample
-    scripts/heldout.py agree                     labeller and judge agreement, costs and caveats
-    scripts/heldout.py report                    print the result; warn if the judge has moved
+    scripts/heldout.py agree [--freeze {1,2}]    labeller and judge agreement, costs and caveats
+    scripts/heldout.py report                    print both results; warn if the judge has moved
     scripts/heldout.py verify                    every integrity and ordering check
 
 Each step prints JSON on success and exits 2 with a one-line reason when it refuses; verify
@@ -92,8 +92,8 @@ def _score(args: argparse.Namespace) -> int:
     return 0
 
 
-def _agree(_args: argparse.Namespace) -> int:
-    print(json.dumps(heldout.agree()))
+def _agree(args: argparse.Namespace) -> int:
+    print(json.dumps(heldout.agree(_which(args))))
     return 0
 
 
@@ -153,7 +153,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--provider", choices=["anthropic", "bedrock"], default=None)
     p.set_defaults(handler=_score)
 
-    p = sub.add_parser("agree", help="write heldout-agreement.json")
+    p = sub.add_parser("agree", help="write heldout-agreement.json, or with --freeze 2 heldout-agreement-2.json")
+    p.add_argument("--freeze", type=int, choices=[1, 2], default=1, help="which freeze's scoring (default 1)")
     p.set_defaults(handler=_agree)
 
     p = sub.add_parser("verify", help="the integrity and ordering checks; exit 0, or 1 naming the first violation")
