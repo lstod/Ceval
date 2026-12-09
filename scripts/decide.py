@@ -556,9 +556,13 @@ def summary(decision: dict[str, Any]) -> None:
         handle.write("\n".join(lines) + "\n")
 
 
+FAILED_LINE = re.compile(r"^\s*(?:\d{4}-\d{2}-\d{2}T\S+\s+)?FAILED\b")
+
+
 def first_failed_line(log: Path) -> str | None:
+    # A stored run's line can end "N FAILED CALLS"; only sweep.py's failure lines start with FAILED.
     for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
-        if "FAILED" in line:
+        if FAILED_LINE.match(line):
             return line.strip()
     return None
 

@@ -710,6 +710,24 @@ def test_ac14_sweep_exited_zero_with_log(runs, tmp_path):
     assert d["reasons"][-1] == "sweep log: FAILED  [1/30] pr-base/triage/9001: NotFoundError: model: claude-sonnet-5-5"
 
 
+def test_ac14_sweep_log_skips_stored_run_with_failed_calls(runs, tmp_path):
+    """AC-14: a stored run's "N FAILED CALLS" line is not quoted; the first real FAILED line is."""
+    runs.both()
+    log = tmp_path / "sweep.log"
+    log.write_text(
+        "sweep started 2026-12-08T13:00:00+00:00\n"
+        "2026-12-08T13:00:12.5+00:00 [1/30] pr-base/triage/9001          3 turns    4 calls  12 examined  $0.0500   10.0s  1 FAILED CALLS\n"
+        "2026-12-08T13:00:20.1+00:00 [2/30] pr-head/triage/9001          ERROR NotFoundError: model\n"
+        "\n2026-12-08T13:00:20.2+00:00 1 of 30 run(s) stored, $0.0500, 20s\n"
+        "  FAILED  [2/30] pr-head/triage/9001: NotFoundError: model: claude-sonnet-5-5\n"
+    )
+    code, d = runs.run("--sweep-status", "1", "--sweep-log", str(log))
+    assert code == 2
+    assert [r for r in d["reasons"] if r.startswith("sweep log:")] == [
+        "sweep log: FAILED  [2/30] pr-head/triage/9001: NotFoundError: model: claude-sonnet-5-5"
+    ]
+
+
 def test_ac14_runs_scored(runs):
     """AC-14: a run the rubric cannot score names the arm and the seed."""
     runs.both()
