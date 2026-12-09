@@ -10,6 +10,7 @@
                                                  audit one labeller attempt and keep it
     scripts/heldout.py score [--provider anthropic]
                                                  paid: the frozen judge on the set, resumable
+    scripts/heldout.py agree                     labeller and judge agreement, costs and caveats
     scripts/heldout.py report                    print the result; warn if the judge has moved
 
 Each step prints JSON on success and exits 2 with a one-line reason when it refuses. The
@@ -63,6 +64,11 @@ def _score(args: argparse.Namespace) -> int:
     return 0
 
 
+def _agree(_args: argparse.Namespace) -> int:
+    print(json.dumps(heldout.agree()))
+    return 0
+
+
 def _report(_args: argparse.Namespace) -> int:
     text, warning = heldout.report()
     print(text)
@@ -106,6 +112,9 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("score", help="paid: judge each (run, batch) the set needs, once")
     p.add_argument("--provider", choices=["anthropic", "bedrock"], default=None)
     p.set_defaults(handler=_score)
+
+    p = sub.add_parser("agree", help="write heldout-agreement.json")
+    p.set_defaults(handler=_agree)
 
     p = sub.add_parser("report", help="print the summary")
     p.set_defaults(handler=_report)

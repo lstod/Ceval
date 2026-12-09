@@ -157,3 +157,69 @@ def test_report_without_a_freeze_says_so(repo, capsys):
     captured = capsys.readouterr()
     assert "not frozen" in captured.out
     assert "WARNING" not in captured.err
+
+
+# --- a judge changed after the freeze (AC-4) ----------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def staged(tmp_path_factory):
+    """Two repositories: one through the dry run, unbuilt, and one built and labelled."""
+    base = tmp_path_factory.mktemp("changed")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(heldout, "ROOT", base / "unbuilt" / "repo")
+        helpers.stage(base / "unbuilt" / "repo")
+        mp.setattr(heldout, "ROOT", base / "labelled" / "repo")
+        helpers.stage(base / "labelled" / "repo", labelled=True)
+    return base
+
+
+@pytest.fixture
+def changed(staged, tmp_path, monkeypatch):
+    """The provider's bytes differ from the frozen judge's, and any provider request is counted."""
+    import shutil
+
+    from eval import provider
+
+    shutil.copytree(staged, tmp_path / "staged")
+    _redirect(monkeypatch, tmp_path, "eval/provider.py")
+    calls = {"n": 0}
+
+    def fake(*_args, **_kwargs):
+        calls["n"] += 1
+        raise AssertionError("a gated step asked for a provider")
+
+    monkeypatch.setattr(provider, "get", fake)
+
+    def at(which: str):
+        root = tmp_path / "staged" / which / "repo"
+        monkeypatch.setattr(heldout, "ROOT", root)
+        return root
+
+    return at, calls
+
+
+def _files(root):
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file() and ".git" not in p.parts}
+
+
+def test_changed_judge_report_warns_and_exits_zero(changed, capsys):
+    at, calls = changed
+    at("labelled")
+    assert helpers.cli().main(["report"]) == 0
+    captured = capsys.readouterr()
+    frozen = json.loads(heldout.path(heldout.FREEZE).read_text())["judge_sha"]
+    assert f"differs from frozen {frozen}" in captured.err and "WARNING: judge sha" in captured.err
+    assert f"applies to {frozen} only" in captured.err
+    assert captured.out and calls["n"] == 0
+
+
+@pytest.mark.parametrize("command,which", [("score", "labelled"), ("agree", "labelled"), ("build", "unbuilt")])
+def test_changed_judge_refuses(changed, capsys, command, which):
+    at, calls = changed
+    root = at(which)
+    before = _files(root)
+    assert helpers.cli().main([command]) == 2
+    assert "differs from frozen" in capsys.readouterr().err
+    assert _files(root) == before
+    assert calls["n"] == 0

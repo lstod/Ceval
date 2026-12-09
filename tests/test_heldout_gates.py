@@ -88,6 +88,7 @@ COMMANDS = {
     "audit": lambda out: ["audit", "--transcript", str(out / "t.jsonl"), "--allowed-dir", str(out),
                           "--labeller", "a", "--chunk", "1", "--subagent-model", "test-model"],
     "score": lambda out: ["score"],
+    "agree": lambda out: ["agree"],
 }
 
 

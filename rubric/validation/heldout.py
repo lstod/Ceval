@@ -1438,6 +1438,265 @@ def score(provider_name: str | None = None) -> dict[str, Any]:
     return {"calls": len(todo), "already_recorded": len(set(wanted) & done), "cost_usd": round(cost, 6)}
 
 
+# --- agreement ------------------------------------------------------------------------------------
+
+CLASS_FLOOR = 12
+KAPPA_LOW = 0.6
+TIE_SHARE_HIGH = 0.10
+LABELLER_FAMILY = "Claude (Anthropic)"
+LABELLER_RATES_MODEL = "claude-sonnet-5-5"
+NOTE_TOKENS_PER_CASE = 200
+LABELLER_FORMULA = "ceil(chars_read/4)*input + 200*cases_labelled*output, per 1e6"
+FLOOR_NOT_MET = "class floor not met after consensus"
+AGREEMENT_LOW = "labeller agreement low"
+MODEL_DECLARED = "labeller model was declared by the orchestrator, not read from transcripts"
+
+
+def _m(k: int, n: int) -> dict[str, Any]:
+    interval = wilson(k, n)
+    return {"k": k, "n": n, "rate": round(k / n, 4) if n else None,
+            "wilson95": [round(x, 4) for x in interval] if interval else None}
+
+
+def _kappa4(a: list[bool], b: list[bool]) -> float | None:
+    value = kappa(a, b)
+    return None if value is None else round(value, 4)
+
+
+def versus(ids: list[str], reference: dict[str, bool | None], judged: dict[str, tuple[bool, bool]]) -> dict[str, Any]:
+    """The judge against a reference over `ids`, fail being the positive class.
+
+    Pairs with no reference (a consensus tie) are left out. A judge error is a disagreement
+    whatever the reference says, so for kappa it is read as the opposite of the reference.
+    """
+    ids = [i for i in ids if reference.get(i) is not None]
+    said = {i: (None if judged[i][1] else judged[i][0]) for i in ids}
+    fails = [i for i in ids if reference[i] is False]
+    passes = [i for i in ids if reference[i] is True]
+    return {
+        "n": len(ids),
+        "agreement": _m(sum(said[i] == reference[i] for i in ids), len(ids)),
+        "sensitivity": _m(sum(said[i] is False for i in fails), len(fails)),
+        "specificity": _m(sum(said[i] is True for i in passes), len(passes)),
+        "kappa": _kappa4([(not reference[i]) if said[i] is None else said[i] for i in ids],
+                         [bool(reference[i]) for i in ids]),
+    }
+
+
+def agreement_figures(rows: list[dict[str, Any]], a: dict[str, bool], b: dict[str, bool],
+                      judged: dict[str, tuple[bool, bool]]) -> dict[str, Any]:
+    """Every figure of heldout-agreement.json that comes from labels and verdicts alone.
+
+    `a`, `b`: pair_id -> passed. `judged`: pair_id -> (passed, judge_error).
+    """
+    ids = [r["pair_id"] for r in rows]
+    by_id = {r["pair_id"]: r for r in rows}
+    agree_ab = sum(a[i] == b[i] for i in ids)
+    kab = _kappa4([a[i] for i in ids], [b[i] for i in ids])
+    cons = {i: consensus(a[i], b[i]) for i in ids}
+    ties = [i for i in ids if cons[i] is None]
+    tie_share = round(len(ties) / len(ids), 4) if ids else 0.0
+    n_pass = sum(v is True for v in cons.values())
+    n_fail = sum(v is False for v in cons.values())
+
+    controls = [r for r in rows if r["origin"] == "injected_control"]
+    invalid = [
+        {"pair_id": r["pair_id"], "source_pair": r["control_source_pair"],
+         "source_consensus": cons.get(r["control_source_pair"])}
+        for r in controls if cons.get(r["control_source_pair"]) is not True
+    ]
+    invalid_ids = {x["pair_id"] for x in invalid}
+    injected_ids = [r["pair_id"] for r in rows
+                    if r["origin"] == "injected_defect" or (r["origin"] == "injected_control" and r["pair_id"] not in invalid_ids)]
+    injected = {i: by_id[i]["injected_label"] for i in injected_ids}
+
+    def split(keep) -> dict[str, Any]:
+        return versus([i for i in ids if keep(by_id[i])], cons, judged)
+
+    disagreements = []
+    for i in ids:
+        kinds = []
+        if cons[i] is None:
+            kinds.append("labellers_tie")
+        if judged[i][1]:
+            kinds.append("judge_error")
+        elif cons[i] is not None and judged[i][0] != cons[i]:
+            kinds.append("judge_vs_consensus")
+        if kinds:
+            r = by_id[i]
+            disagreements.append({
+                "pair_id": i, "criterion": r["criterion"], "origin": r["origin"], "kind": kinds,
+                "labeller_a": a[i], "labeller_b": b[i], "judge": judged[i][0], "judge_error": judged[i][1],
+                "injected_label": r["injected_label"],
+            })
+
+    return {
+        "a_vs_b": {"n": len(ids), "agree": agree_ab, "rate": _m(agree_ab, len(ids))["rate"],
+                   "wilson95": _m(agree_ab, len(ids))["wilson95"], "kappa": kab},
+        "tie_share": tie_share,
+        "agreement_low": kab is None or kab < KAPPA_LOW or tie_share > TIE_SHARE_HIGH,
+        "consensus": {
+            "pairs": n_pass + n_fail, "pass": n_pass, "fail": n_fail, "ties": len(ties),
+            "realised_vs_construct": {
+                "presumed_pass->fail": sum(by_id[i]["origin"] == "natural" and cons[i] is False for i in ids),
+                "fail->pass": sum(by_id[i]["origin"] == "injected_defect" and cons[i] is True for i in ids),
+            },
+            "class_floor_met": {"pass": n_pass >= CLASS_FLOOR, "fail": n_fail >= CLASS_FLOOR},
+        },
+        "controls": {"valid": len(controls) - len(invalid), "invalid": invalid},
+        "judge_vs": {
+            "consensus": versus(ids, cons, judged),
+            "labeller_a": versus(ids, a, judged),
+            "labeller_b": versus(ids, b, judged),
+            "injected": versus(injected_ids, injected, judged),
+        },
+        "labellers_vs_injected": {
+            name: {"n": len(injected_ids), "agreement": _m(sum(labels[i] == injected[i] for i in injected_ids), len(injected_ids))}
+            for name, labels in (("labeller_a", a), ("labeller_b", b))
+        },
+        "splits": {
+            "natural": split(lambda r: r["origin"] == "natural"),
+            "injected_defect": split(lambda r: r["origin"] == "injected_defect"),
+            "injected_control": split(lambda r: r["origin"] == "injected_control"),
+            "excluding_condition_absent": split(lambda r: not r["condition_absent"]),
+        },
+        "disagreement_pairs": disagreements,
+        "judge_errors": sum(judged[i][1] for i in ids),
+    }
+
+
+def labeller_cost(chars_read: int, cases_labelled: int) -> float:
+    """A lower bound on what the labellers' sessions would cost at Sonnet 5.5 API rates.
+
+    The sessions ran inside the orchestrator, so nothing was billed per call; this is the
+    reading alone (four characters a token) plus a short note per case, rounded to the cent's
+    hundredth.
+    """
+    import math
+
+    rates = config.price(LABELLER_RATES_MODEL)
+    usd = (math.ceil(chars_read / 4) * rates["input"] + NOTE_TOKENS_PER_CASE * cases_labelled * rates["output"]) / 1e6
+    return round(usd, 4)
+
+
+def caveats(figures: dict[str, Any], frozen_sha: str, model: str) -> list[str]:
+    floor = figures["consensus"]["class_floor_met"]
+    c = figures["consensus"]
+    out = [
+        f"same model family: the labellers ({model}) and the judge ({config.JUDGE}) are both "
+        f"{LABELLER_FAMILY}, so a blind spot they share inflates agreement",
+        f"one-off, tied to judge sha {frozen_sha[:12]}: any change to the judge's files, the Run class "
+        f"or the judge model makes this figure stale",
+        f"Wilson 95% intervals on {figures['judge_vs']['consensus']['n']} pairs are wide",
+    ]
+    if floor["pass"] and floor["fail"]:
+        out.append(f"class floor met after consensus: {c['pass']} pass and {c['fail']} fail, at least {CLASS_FLOOR} each")
+    else:
+        out.append(f"{FLOOR_NOT_MET}: {c['pass']} pass and {c['fail']} fail against a floor of {CLASS_FLOOR} "
+                   f"each; nothing was topped up")
+    if figures["agreement_low"]:
+        out.append(f"{AGREEMENT_LOW}: kappa {figures['a_vs_b']['kappa']}, tie share {figures['tie_share']}; "
+                   f"reported as is, with no guide revision and no relabel")
+    out.append("the headline includes condition-absent pairs; splits.excluding_condition_absent leaves them out")
+    out.append(MODEL_DECLARED)
+    return out
+
+
+def agree() -> dict[str, Any]:
+    """Write heldout-agreement.json from the committed set, the effective labels and the judge log."""
+    sha_gate()
+    record = freeze_gate()
+    frozen_sha = record["judge_sha"]
+    log = read_judge_log()
+    for row in log:
+        if row.get("judge_sha") != frozen_sha:
+            raise Refused(f"{JUDGE_LOG} has a call by judge sha {row.get('judge_sha')}, not the frozen {frozen_sha}")
+    try:
+        check_labels()
+    except CheckFailed as exc:
+        raise Refused(f"the labels do not pass check_labels: {exc}") from exc
+
+    rows = read_set()
+    judged: dict[str, tuple[bool, bool]] = {}
+    for call in log:
+        for v in call["verdicts"]:
+            if v["pair_id"] in judged:
+                raise Refused(f"{JUDGE_LOG} judges {v['pair_id']} twice")
+            judged[v["pair_id"]] = (bool(v["passed"]), bool(v["judge_error"]))
+    missing = [r["pair_id"] for r in rows if r["pair_id"] not in judged]
+    if missing:
+        raise Refused(f"{JUDGE_LOG} has no verdict for {len(missing)} pairs ({missing[0]} first); run score")
+
+    pair_of = {r["blind_id"]: r["pair_id"] for r in rows}
+    labels: dict[str, dict[str, bool]] = {x: {} for x in LABELLERS}
+    for (labeller, n), audit_record in sorted(effective_attempts().items()):
+        for blind_id, row in read_labels(labeller, n, audit_record["attempt"]).items():
+            labels[labeller][pair_of[blind_id]] = row["passed"]
+    figures = agreement_figures(rows, labels["a"], labels["b"], judged)
+
+    audits = read_audits()
+    blind = path(BLIND)
+    shared = len((blind / GUIDE).read_text()) + len((blind / PROMPT).read_text())
+    cases = read_cases()
+    chunks = read_chunks()
+    chars_read = sum(
+        shared + sum(len(cases[i]) for i in chunks[str(n)])
+        for (_, n), per in audits.items() for _ in per
+    )
+    cases_labelled = sum(a["n_labelled"] for per in audits.values() for a in per.values())
+    models = sorted({a["subagent_model"] for per in audits.values() for a in per.values()})
+    build_record = json.loads(path(BUILD).read_text())
+    data = path(SET).read_bytes()
+
+    result = {
+        "schema": 1,
+        "computed_at": utc_now(),
+        "judge": {"sha": frozen_sha, "model": record["judge_model"], "frozen_at": record["frozen_at"],
+                  "current_sha_matches": judge_sha() == frozen_sha},
+        "set": {
+            "path": SET, "sha256": sha256_bytes(data), "pairs": len(rows),
+            "freeze_commit": resolve(FREEZE), "build_commit": resolve(SHA),
+            "by_origin": _counts(rows, "origin"),
+            "by_construct_class": _counts(rows, "construct_class"),
+            "by_criterion": _counts(rows, "criterion"),
+            "condition_absent": sum(r["condition_absent"] for r in rows),
+        },
+        "labellers": {
+            "family": LABELLER_FAMILY,
+            "same_family_as_judge": True,
+            "subagent_models": {x: sorted({a["subagent_model"] for (y, _), per in audits.items() if y == x
+                                           for a in per.values()})[0] for x in LABELLERS},
+            "subagent_model_source": MODEL_SOURCE,
+            "audits_ok": all(a["ok"] for a in effective_attempts().values()),
+            "attempts": {x: {str(n): len(per) for (y, n), per in sorted(audits.items()) if y == x} for x in LABELLERS},
+            "subagent_ids": {x: [per[k]["subagent_id"] for (y, _), per in sorted(audits.items()) if y == x
+                                 for k in sorted(per)] for x in LABELLERS},
+            "a_vs_b": figures["a_vs_b"],
+            "tie_share": figures["tie_share"],
+            "agreement_low": figures["agreement_low"],
+        },
+        **{k: figures[k] for k in ("consensus", "controls", "judge_vs", "labellers_vs_injected", "splits",
+                                   "disagreement_pairs", "judge_errors")},
+        "cost": {
+            "deep_runs_usd": build_record["deep_runs_cost_usd"],
+            "judge_usd": round(sum(call["cost_usd"] for call in log), 6),
+            "labellers": {
+                "api_usd": 0.0,
+                "chars_read": chars_read,
+                "cases_labelled": cases_labelled,
+                "rates": f"{LABELLER_RATES_MODEL} PRICING (proxy)",
+                "estimated_usd_lower_bound": labeller_cost(chars_read, cases_labelled),
+                "formula": LABELLER_FORMULA,
+            },
+        },
+        "caveats": caveats(figures, frozen_sha, models[0]),
+    }
+    path(AGREEMENT).write_text(json.dumps(result, indent=2) + "\n")
+    return {"pairs": len(rows), "judge_vs_consensus": result["judge_vs"]["consensus"]["agreement"],
+            "class_floor_met": result["consensus"]["class_floor_met"],
+            "agreement_low": result["labellers"]["agreement_low"], "cost": result["cost"]}
+
+
 def report() -> tuple[str, str | None]:
     """(summary for stdout, warning for stderr or None). Never refuses: a moved judge only warns."""
     if not path(FREEZE).exists():

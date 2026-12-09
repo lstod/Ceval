@@ -1,0 +1,350 @@
+"""`agree` (AC-4, AC-22, AC-23): every figure against hand-computed values, the costs, the caveats,
+and the refusals."""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+from eval import provider
+from rubric.validation import heldout
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "fixtures" / "heldout"))
+import helpers  # noqa: E402
+
+FIXTURE = Path(__file__).resolve().parent / "fixtures" / "heldout" / "agreement" / "pairs.json"
+
+
+def _m(k, n, rate, lo, hi):
+    return {"k": k, "n": n, "rate": rate, "wilson95": [lo, hi]}
+
+
+NONE_M = {"k": 0, "n": 0, "rate": None, "wilson95": None}
+
+
+def _load():
+    data = json.loads(FIXTURE.read_text())
+    judged = {k: (v[0], v[1]) for k, v in data["judge"].items()}
+    return data["rows"], data["labeller_a"], data["labeller_b"], judged
+
+
+@pytest.fixture(scope="module")
+def figures():
+    return heldout.agreement_figures(*_load())
+
+
+# --- the fixture, by hand ------------------------------------------------------------------------
+# Consensus: h-001 T, h-002 tie, h-003 T, h-004 F, h-005 T, h-006 F, h-007 F, h-008 T, h-009 T, h-010 tie.
+# Judge: h-001 T, h-002 F, h-003 F, h-004 F, h-005 T, h-006 F, h-007 error, h-008 F, h-009 T, h-010 T.
+# For kappa a judge error is read as the opposite of the reference.
+
+
+def test_labeller_a_vs_b(figures):
+    # 8 of 10 agree; a passes 7, b passes 5: pe = .7*.5 + .3*.5 = .5, kappa = (.8 - .5)/.5 = .6.
+    assert figures["a_vs_b"] == {"n": 10, "agree": 8, "rate": 0.8, "wilson95": [0.4902, 0.9433], "kappa": 0.6}
+    assert figures["tie_share"] == 0.2
+
+
+def test_agreement_low_from_ties_alone(figures):
+    # kappa 0.6 is not below 0.6, but ties are 20% of pairs, over 10%.
+    assert figures["agreement_low"] is True
+
+
+def test_consensus_counts_and_realised_floor_failure(figures):
+    assert figures["consensus"] == {
+        "pairs": 8, "pass": 5, "fail": 3, "ties": 2,
+        "realised_vs_construct": {"presumed_pass->fail": 1, "fail->pass": 1},
+        "class_floor_met": {"pass": False, "fail": False},
+    }
+
+
+def test_invalid_control(figures):
+    assert figures["controls"] == {
+        "valid": 1,
+        "invalid": [{"pair_id": "h-010", "source_pair": "h-004", "source_consensus": False}],
+    }
+
+
+def test_judge_vs_consensus(figures):
+    # n 8; agrees on h-001, h-004, h-005, h-006, h-009. Fails h-004, h-006, h-007: judge fails 2.
+    # Passes h-001, h-003, h-005, h-008, h-009: judge passes 3. Kappa: judge .5 pass, reference
+    # .625: pe = .5, po = .625, kappa .25.
+    assert figures["judge_vs"]["consensus"] == {
+        "n": 8,
+        "agreement": _m(5, 8, 0.625, 0.3057, 0.8632),
+        "sensitivity": _m(2, 3, 0.6667, 0.2077, 0.9385),
+        "specificity": _m(3, 5, 0.6, 0.2307, 0.8824),
+        "kappa": 0.25,
+    }
+
+
+def test_judge_vs_each_labeller(figures):
+    # a: 6 of 10; fails h-004, h-006, h-007 (2 caught); passes 7 (4 kept); kappa (.6-.5)/.5 = .2.
+    assert figures["judge_vs"]["labeller_a"] == {
+        "n": 10,
+        "agreement": _m(6, 10, 0.6, 0.3127, 0.8318),
+        "sensitivity": _m(2, 3, 0.6667, 0.2077, 0.9385),
+        "specificity": _m(4, 7, 0.5714, 0.2505, 0.8418),
+        "kappa": 0.2,
+    }
+    # b: 6 of 10; fails h-002, h-004, h-006, h-007, h-010 (3 caught); passes 5 (3 kept); kappa .2.
+    assert figures["judge_vs"]["labeller_b"] == {
+        "n": 10,
+        "agreement": _m(6, 10, 0.6, 0.3127, 0.8318),
+        "sensitivity": _m(3, 5, 0.6, 0.2307, 0.8824),
+        "specificity": _m(3, 5, 0.6, 0.2307, 0.8824),
+        "kappa": 0.2,
+    }
+
+
+def test_judge_vs_injected_drops_the_invalid_control(figures):
+    # Defects h-006, h-007, h-008 and the valid control h-009; h-010 is left out.
+    # Judge F, error, F, T against F, F, F, T: 3 of 4; kappa (.75 - .5)/.5 = .5.
+    assert figures["judge_vs"]["injected"] == {
+        "n": 4,
+        "agreement": _m(3, 4, 0.75, 0.3006, 0.9544),
+        "sensitivity": _m(2, 3, 0.6667, 0.2077, 0.9385),
+        "specificity": _m(1, 1, 1.0, 0.2065, 1.0),
+        "kappa": 0.5,
+    }
+    # a says F, F, T, T and b the same, against F, F, F, T.
+    assert figures["labellers_vs_injected"] == {
+        "labeller_a": {"n": 4, "agreement": _m(3, 4, 0.75, 0.3006, 0.9544)},
+        "labeller_b": {"n": 4, "agreement": _m(3, 4, 0.75, 0.3006, 0.9544)},
+    }
+
+
+def test_splits(figures):
+    s = figures["splits"]
+    # natural, ties out: h-001, h-003, h-004, h-005.
+    assert s["natural"] == {
+        "n": 4,
+        "agreement": _m(3, 4, 0.75, 0.3006, 0.9544),
+        "sensitivity": _m(1, 1, 1.0, 0.2065, 1.0),
+        "specificity": _m(2, 3, 0.6667, 0.2077, 0.9385),
+        "kappa": 0.5,
+    }
+    # defects h-006, h-007, h-008 against consensus F, F, T: kappa (1/3 - 5/9)/(4/9) = -.5.
+    assert s["injected_defect"] == {
+        "n": 3,
+        "agreement": _m(1, 3, 0.3333, 0.0615, 0.7923),
+        "sensitivity": _m(1, 2, 0.5, 0.0945, 0.9055),
+        "specificity": _m(0, 1, 0.0, 0.0, 0.7935),
+        "kappa": -0.5,
+    }
+    # controls, ties out: h-009 alone.
+    assert s["injected_control"] == {
+        "n": 1,
+        "agreement": _m(1, 1, 1.0, 0.2065, 1.0),
+        "sensitivity": NONE_M,
+        "specificity": _m(1, 1, 1.0, 0.2065, 1.0),
+        "kappa": 1.0,
+    }
+    # without h-003: h-001, h-004..h-009. Kappa: both .5714 pass, po 5/7, pe 25/49: 10/24.
+    assert s["excluding_condition_absent"] == {
+        "n": 7,
+        "agreement": _m(5, 7, 0.7143, 0.3589, 0.9178),
+        "sensitivity": _m(2, 3, 0.6667, 0.2077, 0.9385),
+        "specificity": _m(3, 4, 0.75, 0.3006, 0.9544),
+        "kappa": 0.4167,
+    }
+
+
+def test_disagreement_pairs_list_every_tie_and_error(figures):
+    d = {x["pair_id"]: x for x in figures["disagreement_pairs"]}
+    assert list(d) == ["h-002", "h-003", "h-007", "h-008", "h-010"]
+    assert d["h-002"] == {"pair_id": "h-002", "criterion": "judge.x", "origin": "natural", "kind": ["labellers_tie"],
+                          "labeller_a": True, "labeller_b": False, "judge": False, "judge_error": False,
+                          "injected_label": None}
+    assert d["h-007"]["kind"] == ["judge_error"] and d["h-007"]["injected_label"] is False
+    assert d["h-003"]["kind"] == d["h-008"]["kind"] == ["judge_vs_consensus"]
+    assert d["h-010"]["kind"] == ["labellers_tie"] and d["h-010"]["judge"] is True
+    assert figures["judge_errors"] == 1
+
+
+def test_agreement_low_at_kappa_half():
+    # a T, T, F, F and b T, T, T, F: po .75, a .5 and b .75 pass, pe .5, kappa .5.
+    rows = [{"pair_id": f"h-{i}", "criterion": "judge.x", "origin": "natural", "injected_label": None,
+             "control_source_pair": None, "condition_absent": False} for i in range(4)]
+    a = dict(zip([r["pair_id"] for r in rows], [True, True, False, False]))
+    b = dict(zip([r["pair_id"] for r in rows], [True, True, True, False]))
+    f = heldout.agreement_figures(rows, a, b, {i: (True, False) for i in a})
+    assert f["a_vs_b"]["kappa"] == 0.5 and f["agreement_low"] is True
+
+
+def _natural(n):
+    return [{"pair_id": f"h-{i:03d}", "criterion": "judge.x", "origin": "natural", "injected_label": None,
+             "control_source_pair": None, "condition_absent": False} for i in range(n)]
+
+
+def test_agreement_low_from_kappa_alone():
+    # One tie in ten is not over 10%, but a passes all and b nine: pe .9, kappa 0.
+    rows = _natural(10)
+    a = {r["pair_id"]: True for r in rows}
+    b = {**a, "h-009": False}
+    f = heldout.agreement_figures(rows, a, b, {i: (True, False) for i in a})
+    assert f["tie_share"] == 0.1 and f["a_vs_b"]["kappa"] == 0.0 and f["agreement_low"] is True
+
+
+def test_agreement_not_low_and_class_floor_met():
+    rows = _natural(24)
+    a = {r["pair_id"]: i < 12 for i, r in enumerate(rows)}
+    f = heldout.agreement_figures(rows, a, dict(a), {i: (v, False) for i, v in a.items()})
+    assert f["a_vs_b"]["kappa"] == 1.0 and f["tie_share"] == 0.0 and f["agreement_low"] is False
+    assert f["consensus"]["class_floor_met"] == {"pass": True, "fail": True}
+    assert f["consensus"]["realised_vs_construct"]["presumed_pass->fail"] == 12
+
+
+def test_labeller_cost_formula():
+    # Sonnet 5.5 at $2 in and $10 out per million: ceil(2600000/4) = 650000 tokens in, 200*72 =
+    # 14400 out: (650000*2 + 14400*10)/1e6 = 1.444. ceil rounds 2600001 chars up to 650001 tokens.
+    assert heldout.labeller_cost(2_600_000, 72) == 1.444
+    assert heldout.labeller_cost(2_600_001, 72) == round((650_001 * 2 + 14_400 * 10) / 1e6, 4)
+    assert heldout.labeller_cost(0, 0) == 0.0
+
+
+def test_caveats_follow_the_figures(figures):
+    out = heldout.caveats(figures, "ab" * 32, "test-model")
+    text = "\n".join(out)
+    for phrase in ("same model family", "judge sha abababababab", "Wilson",
+                   "class floor not met after consensus", "labeller agreement low",
+                   "labeller model was declared by the orchestrator, not read from transcripts"):
+        assert phrase in text
+    met = heldout.agreement_figures(_natural(24), *([{f"h-{i:03d}": i < 12 for i in range(24)}] * 2),
+                                    {f"h-{i:03d}": (i < 12, False) for i in range(24)})
+    text = "\n".join(heldout.caveats(met, "ab" * 32, "test-model"))
+    assert "class floor met after consensus" in text
+    assert "class floor not met" not in text and "labeller agreement low" not in text
+
+
+# --- agree on a staged repository --------------------------------------------------------------
+
+
+class FakeProvider:
+    name = "fake"
+
+    def converse(self, *, model, system, messages, tools=None, max_tokens=4096, temperature=0.0, force_tool=None):
+        prompt = messages[0]["content"][0]["text"]
+        criteria = re.findall(r"^## (judge\.\S+)$", prompt, re.M)
+        verdicts = [{"criterion": c, "passed": True, "reason": "met", "quotation": "a span"} for c in criteria]
+        return provider.Reply(
+            text="", tool_uses=[provider.ToolUse(id="t", name="score", input={"verdicts": verdicts})],
+            usage=provider.Usage(input_tokens=1000, output_tokens=100),
+        )
+
+
+@pytest.fixture(scope="module")
+def scored(tmp_path_factory):
+    root = tmp_path_factory.mktemp("agree") / "repo"
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(heldout, "ROOT", root)
+        mp.setattr(provider, "get", lambda name=None: FakeProvider())
+        helpers.stage(root, labelled=True)
+        heldout.score()
+    return root
+
+
+@pytest.fixture
+def repo(scored, tmp_path, monkeypatch):
+    root = tmp_path / "repo"
+    shutil.copytree(scored, root)
+    shutil.copytree(scored.parent / "sessions", tmp_path / "sessions")
+    monkeypatch.setattr(heldout, "ROOT", root)
+    return root
+
+
+FORMAT_KEYS = {
+    "schema", "computed_at", "judge", "set", "labellers", "consensus", "controls", "judge_vs",
+    "labellers_vs_injected", "splits", "disagreement_pairs", "judge_errors", "cost", "caveats",
+}
+
+
+def test_agree_writes_every_format_key(repo):
+    assert helpers.cli().main(["agree"]) == 0
+    out = json.loads((repo / heldout.AGREEMENT).read_text())
+    assert set(out) == FORMAT_KEYS
+    assert set(out["judge"]) == {"sha", "model", "frozen_at", "current_sha_matches"}
+    assert set(out["set"]) == {"path", "sha256", "pairs", "freeze_commit", "build_commit", "by_origin",
+                               "by_construct_class", "by_criterion", "condition_absent"}
+    assert set(out["labellers"]) == {"family", "same_family_as_judge", "subagent_models", "subagent_model_source",
+                                     "audits_ok", "attempts", "subagent_ids", "a_vs_b", "tie_share", "agreement_low"}
+    assert set(out["judge_vs"]) == {"consensus", "labeller_a", "labeller_b", "injected"}
+    assert set(out["splits"]) == {"natural", "injected_defect", "injected_control", "excluding_condition_absent"}
+    assert set(out["cost"]["labellers"]) == {"api_usd", "chars_read", "cases_labelled", "rates",
+                                             "estimated_usd_lower_bound", "formula"}
+
+    frozen = json.loads((repo / heldout.FREEZE).read_text())
+    assert out["judge"]["sha"] == frozen["judge_sha"] and out["judge"]["current_sha_matches"] is True
+    assert out["set"]["build_commit"] == helpers.git(repo, "log", "-1", "--format=%H", "--grep=^build$").strip()
+    assert out["set"]["freeze_commit"] == helpers.git(repo, "log", "-1", "--format=%H", "--grep=^freeze$").strip()
+    assert out["set"]["pairs"] == len(heldout.read_set())
+    assert out["labellers"]["subagent_model_source"] == "declared by orchestrator"
+    assert out["labellers"]["subagent_models"] == {"a": "test-model", "b": "test-model"}
+    assert out["labellers"]["audits_ok"] is True
+    n_chunks = len(heldout.read_chunks())
+    assert out["labellers"]["attempts"] == {x: {str(n): 1 for n in range(1, n_chunks + 1)} for x in "ab"}
+
+
+def test_agree_records_the_three_costs(repo, tmp_path):
+    heldout.agree()
+    out = json.loads((repo / heldout.AGREEMENT).read_text())
+    cost = out["cost"]
+    log = heldout.read_judge_log()
+    assert cost["judge_usd"] == round(sum(r["cost_usd"] for r in log), 6) > 0
+    assert cost["deep_runs_usd"] == json.loads((repo / heldout.BUILD).read_text())["deep_runs_cost_usd"]
+
+    kits = sorted((tmp_path / "sessions").glob("kit-*"))
+    assert len(kits) == 2 * len(heldout.read_chunks())
+    chars = sum(len((k / name).read_text()) for k in kits for name in (heldout.GUIDE, heldout.PROMPT))
+    chars += sum(len(p.read_text()) for k in kits for p in (k / "cases").glob("*.md"))
+    labelled = 2 * len(heldout.read_set())
+    lab = cost["labellers"]
+    assert lab["api_usd"] == 0.0
+    assert lab["chars_read"] == chars and lab["cases_labelled"] == labelled
+    assert lab["rates"] == "claude-sonnet-5-5 PRICING (proxy)"
+    assert lab["formula"] == "ceil(chars_read/4)*input + 200*cases_labelled*output, per 1e6"
+    assert lab["estimated_usd_lower_bound"] == round((-(-chars // 4) * 2.0 + 200 * labelled * 10.0) / 1e6, 4) > 0
+
+
+def test_caveat_declares_labeller_model(repo):
+    heldout.agree()
+    caveats = json.loads((repo / heldout.AGREEMENT).read_text())["caveats"]
+    assert "labeller model was declared by the orchestrator, not read from transcripts" in caveats
+    text = "\n".join(caveats)
+    assert "same model family" in text and "judge sha" in text and "Wilson" in text
+    assert "class floor" in text
+
+
+def test_agree_writes_no_home_path(repo):
+    heldout.agree()
+    assert "/" + "Users/" not in (repo / heldout.AGREEMENT).read_text()
+
+
+def test_agree_refuses_a_judge_log_row_by_another_sha(repo, capsys):
+    log = repo / heldout.JUDGE_LOG
+    rows = [json.loads(line) for line in log.read_text().splitlines()]
+    rows[1]["judge_sha"] = "0" * 64
+    log.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert helpers.cli().main(["agree"]) == 2
+    assert "not the frozen" in capsys.readouterr().err
+    assert not (repo / heldout.AGREEMENT).exists()
+
+
+def test_agree_refuses_labels_that_fail_check_labels(repo, capsys):
+    (repo / heldout.labels_rel("a", 1, 1, audit=True)).unlink()
+    assert helpers.cli().main(["agree"]) == 2
+    assert "check_labels" in capsys.readouterr().err
+    assert not (repo / heldout.AGREEMENT).exists()
+
+
+def test_agree_refuses_a_missing_verdict(repo, capsys):
+    log = repo / heldout.JUDGE_LOG
+    log.write_text("".join(log.read_text().splitlines(keepends=True)[1:]))
+    assert helpers.cli().main(["agree"]) == 2
+    assert "no verdict for" in capsys.readouterr().err
+    assert not (repo / heldout.AGREEMENT).exists()
