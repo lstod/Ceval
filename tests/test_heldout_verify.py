@@ -1046,13 +1046,18 @@ def finish_second(root: Path, fake: helpers.Fake | None = None) -> None:
     helpers.commit(root, "second docs", heldout.README, heldout.RUBRIC_MD, heldout.EVIDENCE)
 
 
-def _second_stage(root: Path, fake: helpers.Fake | None = None, crash: bool = False) -> Path:
+def _second_stage(root: Path, fake: helpers.Fake | None = None, crash: bool = False,
+                  before_merge=None) -> Path:
+    """A finished second freeze; `before_merge(root)`, if given, runs on `judge-heldout` before the
+    first merge, so what it commits lands in the first range."""
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(heldout, "ROOT", root)
         mp.setattr(heldout, "JUDGE_ROOT", root)
         helpers.stage(root, labelled=True)
         finish(root, crash=crash)
         first_docs(root)
+        if before_merge is not None:
+            before_merge(root)
         helpers.stage_second(root, mp)
         finish_second(root, fake)
     return root
@@ -1125,6 +1130,20 @@ def test_second_freeze_file_touched_twice(second, capsys):
     assert "touched by 2 commits" in err
 
 
+def test_second_freeze_commit_with_another_path(second, capsys):
+    old = helpers.git(second, "rev-parse", "HEAD")
+    helpers.git(second, "reset", "-q", "--hard", f"{heldout.resolve(heldout.FREEZE_2)}^")
+    helpers.git(second, "checkout", old, "--", heldout.FREEZE_2)
+    (second / "tests" / "fixtures" / "heldout").mkdir(parents=True, exist_ok=True)
+    (second / "tests" / "fixtures" / "heldout" / "stray.txt").write_text("stray\n")
+    helpers.commit(second, "second freeze, with a stray file", heldout.FREEZE_2, "tests/fixtures/heldout/stray.txt")
+    rest = [heldout.JUDGE_LOG_2, heldout.AGREEMENT_2, heldout.README, heldout.RUBRIC_MD, heldout.EVIDENCE]
+    helpers.git(second, "checkout", old, "--", *rest)
+    helpers.commit(second, "the rest", *rest)
+    err = _fails(capsys, "freezes:")
+    assert f"the commit adding {heldout.FREEZE_2} also holds tests/fixtures/heldout/stray.txt" in err
+
+
 @pytest.mark.parametrize("key, value, check", [
     ("statement", "Reported if it goes up.", "freezes:"),
     ("ruling", "none", "freezes:"),
@@ -1185,6 +1204,21 @@ def test_second_branch_base_not_after_the_first_merge(second, capsys):
     _edit_json(second, heldout.FREEZE_2, lambda d: d.update(branch_base=heldout.FIRST_BASE))
     err = _fails(capsys, "order:")
     assert "branch_base" in err
+
+
+def test_second_first_range_path_outside_the_list(tmp_path, capsys, monkeypatch):
+    def stray(root: Path) -> None:
+        (root / "docs").mkdir(exist_ok=True)
+        (root / "docs" / "notes.md").write_text("notes\n")
+        helpers.commit(root, "notes", "docs/notes.md")
+
+    root = _second_stage(tmp_path / "repo", before_merge=stray)
+    monkeypatch.setattr(heldout, "ROOT", root)
+    monkeypatch.setattr(heldout, "JUDGE_ROOT", root)
+    helpers.second_anchors(root, monkeypatch)
+    assert helpers.git(root, "branch", "--show-current") == "judge-verdicts-string"
+    err = _fails(capsys, "paths:")
+    assert "docs/notes.md is outside the allowed path list" in err
 
 
 @pytest.fixture(scope="module")

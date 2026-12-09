@@ -3321,6 +3321,10 @@ def check_freezes() -> dict[str, Any]:
     touched = _log(FREEZE_2)
     if len(touched) != 1 or _log(FREEZE_2, added=True) != touched:
         raise CheckFailed(f"freezes: {FREEZE_2} is touched by {len(touched)} commits, not only the one adding it")
+    held = _names("show", "--name-only", "--format=", touched[0])
+    if held != [FREEZE_2]:
+        others = ", ".join(p for p in held if p != FREEZE_2)
+        raise CheckFailed(f"freezes: the commit adding {FREEZE_2} also holds {others}; it is committed alone")
     record, first = frozen(SECOND), frozen(FIRST)
     agreed = _read_json(AGREEMENT, "freezes")["judge_vs"]["consensus"]["agreement"]
     expected = {
