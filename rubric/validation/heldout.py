@@ -1887,7 +1887,15 @@ def agreement_inputs() -> tuple[list[dict[str, Any]], dict[str, bool], dict[str,
 def agree() -> dict[str, Any]:
     """Write heldout-agreement.json from the committed set, the effective labels and both judge logs."""
     sha_gate()
-    record = freeze_gate()
+    result = agreement_result(freeze_gate())
+    path(AGREEMENT).write_text(json.dumps(result, indent=2) + "\n")
+    return {"pairs": result["set"]["pairs"], "judge_vs_consensus": result["judge_vs"]["consensus"]["agreement"],
+            "class_floor_met": result["consensus"]["class_floor_met"],
+            "agreement_low": result["labellers"]["agreement_low"], "cost": result["cost"]}
+
+
+def agreement_result(record: dict[str, Any]) -> dict[str, Any]:
+    """The whole of heldout-agreement.json for the freeze `record`, computed from the committed files."""
     frozen_sha = record["judge_sha"]
     rows, a, b, judged, log, crashes = agreement_inputs()
     figures = agreement_figures(rows, a, b, judged)
@@ -1951,10 +1959,7 @@ def agree() -> dict[str, Any]:
         },
         "caveats": caveats(figures, frozen_sha, models[0]),
     }
-    path(AGREEMENT).write_text(json.dumps(result, indent=2) + "\n")
-    return {"pairs": len(rows), "judge_vs_consensus": result["judge_vs"]["consensus"]["agreement"],
-            "class_floor_met": result["consensus"]["class_floor_met"],
-            "agreement_low": result["labellers"]["agreement_low"], "cost": result["cost"]}
+    return result
 
 
 def report() -> tuple[str, str | None]:
@@ -2381,6 +2386,43 @@ def check_judge_crashes_json() -> None:
         raise CheckFailed(f"judge_crashes: {AGREEMENT} judge_crashes differs from its recomputation from the logs")
 
 
+def _first_difference(stored: Any, fresh: Any, at: str) -> str | None:
+    """The dotted path of the first place `stored` and `fresh` differ, or None."""
+    if isinstance(stored, dict) and isinstance(fresh, dict):
+        for key in sorted(set(stored) | set(fresh), key=str):
+            if key not in stored or key not in fresh:
+                return f"{at}.{key}"
+            found = _first_difference(stored[key], fresh[key], f"{at}.{key}")
+            if found:
+                return found
+        return None
+    if isinstance(stored, list) and isinstance(fresh, list) and len(stored) == len(fresh):
+        for i, (s, f) in enumerate(zip(stored, fresh)):
+            found = _first_difference(s, f, f"{at}[{i}]")
+            if found:
+                return found
+        return None
+    return None if stored == fresh else at
+
+
+def check_figures_json() -> None:
+    """Every stored figure of `heldout-agreement.json` (all but `computed_at`) equals its
+    recomputation from the committed set, labels, judge logs, audits and build record."""
+    stored = _read_json(AGREEMENT, "figures")
+    try:
+        fresh = json.loads(json.dumps(agreement_result(frozen())))
+    except Refused as exc:
+        raise CheckFailed(f"figures: {exc}") from exc
+    for key in sorted(set(stored) | set(fresh)):
+        if key == "computed_at":
+            continue
+        if key not in stored or key not in fresh:
+            raise CheckFailed(f"figures: {AGREEMENT} key {key} is {'missing' if key not in stored else 'not in Format'}")
+        found = _first_difference(stored[key], fresh[key], key)
+        if found:
+            raise CheckFailed(f"figures: {AGREEMENT} {found} differs from its recomputation from the committed files")
+
+
 def verify() -> dict[str, Any]:
     """Every integrity and ordering check of AC-20, in order. Raises CheckFailed on the first violation."""
     base, freeze_c, build_c = check_commits()
@@ -2399,6 +2441,7 @@ def verify() -> dict[str, Any]:
     check_scored_after_labels()
     check_crashes()
     check_judge_crashes_json()
+    check_figures_json()
     check_runs(base)
     check_paths(base)
     check_home()

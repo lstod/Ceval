@@ -689,3 +689,39 @@ def test_evidence_score_crash_sentence_missing(repo):
     _replace(repo, heldout.EVIDENCE, heldout.SCORE_NO_CRASH_PATH, "scripts/score.py --judge is fine")
     with pytest.raises(heldout.CheckFailed, match="evidence: .* lacks 'scripts/score.py --judge has no crash path"):
         heldout.check_evidence()
+
+
+# --- every stored figure is recomputed (AC-20) ------------------------------------------------------
+
+
+def test_check_figures_passes_on_the_committed_json(repo):
+    assert heldout.check_figures_json() is None
+
+
+def test_check_figures_passes_with_a_crash(crashed):
+    assert heldout.check_figures_json() is None
+
+
+@pytest.mark.parametrize("key, change", [
+    ("judge_vs.consensus.agreement.k", lambda d: d["judge_vs"]["consensus"]["agreement"].update(k=1)),
+    ("consensus.pass", lambda d: d["consensus"].update({"pass": d["consensus"]["pass"] + 1})),
+    ("splits.natural.kappa", lambda d: d["splits"]["natural"].update(kappa=0.1234)),
+    ("cost.judge_usd", lambda d: d["cost"].update(judge_usd=d["cost"]["judge_usd"] + 0.01)),
+    ("labellers.a_vs_b.kappa", lambda d: d["labellers"]["a_vs_b"].update(kappa=0.5)),
+    ("caveats[0]", lambda d: d["caveats"].__setitem__(0, "edited")),
+])
+def test_verify_fails_on_a_hand_edited_figure(repo, capsys, key, change):
+    _edit_json(repo, heldout.AGREEMENT, change)
+    err = _fails(capsys, "figures:")
+    assert f"{heldout.AGREEMENT} {key} differs from its recomputation" in err
+
+
+def test_verify_fails_on_a_missing_figure(repo, capsys):
+    _edit_json(repo, heldout.AGREEMENT, lambda d: d.pop("judge_errors"))
+    err = _fails(capsys, "figures:")
+    assert "key judge_errors is missing" in err
+
+
+def test_computed_at_is_not_a_figure(repo):
+    _edit_json(repo, heldout.AGREEMENT, lambda d: d.update(computed_at="2031-01-01T00:00:00Z"))
+    assert heldout.check_figures_json() is None
