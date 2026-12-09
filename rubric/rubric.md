@@ -137,9 +137,10 @@ failures a Cowork run would hide.
 ## The judge
 
 Sonnet 5.5, and the runner is now Sonnet 5.5 too, so the judge and the runner are the
-same model. No Sonnet 5.5 runs are recorded yet: the in-sample figures below judged the stored
-Sonnet 4.5 runs (and one Haiku 4.5 run), and every recorded Sonnet run was
-Sonnet 4.5 judged by Sonnet 4.5. A model grading its own output shares the blind spots that
+same model. The in-sample figures below judged the stored Sonnet 4.5 runs (and one Haiku 4.5
+run), and every Sonnet run on the scorecard is Sonnet 4.5 judged by Sonnet 4.5. The only Sonnet
+5.5 runs recorded are the four held-out deep runs (seeds 9016 and 9017), which are kept off the
+scorecard and judged once by `scripts/heldout.py`. A model grading its own output shares the blind spots that
 caused the failure, so the tiers differ deliberately, and anything with a checkable answer
 stays in tier one.
 
@@ -171,7 +172,9 @@ same pairs. Full write up, including the two bugs the validation found in *itsel
 [`docs/evidence/step-6-judge-validation.md`](../docs/evidence/step-6-judge-validation.md). The
 third row is out-of-sample, on 32 pairs from new runs that no prompt was tuned against, labelled
 blind by two labellers; its intervals are wide, and its fail class leans on injected defects
-([`docs/evidence/step-6-judge-heldout.md`](../docs/evidence/step-6-judge-heldout.md)).
+([`docs/evidence/step-6-judge-heldout.md`](../docs/evidence/step-6-judge-heldout.md)). Runner
+and judge are the same model there: it is Sonnet 5.5 judging Sonnet 5.5 runs, the self-grading
+case described at the top of this section.
 
 Two findings from it belong here rather than only in the evidence file, because they shaped
 the rubric:
