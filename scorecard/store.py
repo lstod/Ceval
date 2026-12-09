@@ -97,7 +97,7 @@ def by_criterion(
     for row in latest(path).values():
         if mode and row.mode != mode:
             continue
-        if model and model not in row.model:
+        if model and config.model_slug(row.model) != model:
             continue
         if shape and row.shape != shape:
             continue
@@ -125,7 +125,7 @@ def totals(path: Path = DEFAULT_PATH) -> dict[str, dict[str, float]]:
         if key in seen:
             continue
         seen.add(key)
-        slug = next((n for n in ("haiku-4-5", "sonnet-4-5", "opus-4-5") if n in row.model), "none")
+        slug = config.model_slug(row.model)
         bucket = out.setdefault(f"{row.variant}/{row.mode}/{row.shape}/{slug}", {"runs": 0, "cost_usd": 0.0, "input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0})
         bucket["runs"] += 1
         bucket["cost_usd"] += row.cost_usd

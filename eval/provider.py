@@ -208,10 +208,32 @@ class AnthropicProvider:
             kwargs["temperature"] = temperature
         if tools:
             kwargs["tools"] = tools
+        # Sonnet 5.5 answers a forced tool_choice with 400 "tool_choice: type "tool" and "any"
+        # are not supported for this model", so the tool is asked for in words under the
+        # default (auto) choice, in a block after the caller's so their cached prefix is
+        # untouched. Auto can still answer in text; one identical retry covers that, and a
+        # second miss is returned as is, for the caller to record as no verdict rather than
+        # as a verdict. Bedrock still forces it (BedrockProvider.converse).
         if force_tool:
-            kwargs["tool_choice"] = {"type": "tool", "name": force_tool}
+            kwargs["system"] = [
+                *system,
+                {
+                    "type": "text",
+                    "text": f"Respond only by calling the `{force_tool}` tool. Do not answer in text.",
+                },
+            ]
 
-        response = _retry(lambda: self._client.messages.create(**kwargs), what="messages.create")
+        usage = Usage()
+        for _attempt in range(2 if force_tool else 1):
+            response = _retry(lambda: self._client.messages.create(**kwargs), what="messages.create")
+            usage = usage + Usage(
+                input_tokens=response.usage.input_tokens,
+                output_tokens=response.usage.output_tokens,
+                cache_read_tokens=getattr(response.usage, "cache_read_input_tokens", 0) or 0,
+                cache_write_tokens=getattr(response.usage, "cache_creation_input_tokens", 0) or 0,
+            )
+            if any(b.type == "tool_use" and b.name == force_tool for b in response.content):
+                break
 
         text_parts: list[str] = []
         tool_uses: list[ToolUse] = []
@@ -226,13 +248,6 @@ class AnthropicProvider:
                 assistant_content.append(
                     {"type": "tool_use", "id": block.id, "name": block.name, "input": block.input}
                 )
-
-        usage = Usage(
-            input_tokens=response.usage.input_tokens,
-            output_tokens=response.usage.output_tokens,
-            cache_read_tokens=getattr(response.usage, "cache_read_input_tokens", 0) or 0,
-            cache_write_tokens=getattr(response.usage, "cache_creation_input_tokens", 0) or 0,
-        )
 
         return Reply(
             text="\n".join(text_parts),

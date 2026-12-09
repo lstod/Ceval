@@ -36,6 +36,7 @@ from typing import Any
 
 from eval import config, skills
 from eval.bizdata import Client, mcp, toollog
+from eval.config import model_slug  # noqa: F401 - re-exported; callers import it from here
 from eval.bridge import LEG_TOOLS, ORCHESTRATOR_TOOLS, SERIAL_TOOLS, ToolBridge
 from eval.provider import Provider, Reply, Usage
 from eval.sandbox import Sandbox, specs as sandbox_specs
@@ -413,14 +414,6 @@ class Runner:
 
 
 # -- persistence ------------------------------------------------------------------------
-
-
-def model_slug(model: str) -> str:
-    """`us.anthropic.claude-haiku-4-5-...` -> `haiku-4-5`. The reference run has no model."""
-    for name in ("haiku-4-5", "sonnet-4-5", "opus-4-5"):
-        if name in model:
-            return name
-    return "none"
 
 
 def run_dir(variant: str, mode: str, seed: int, model: str = "", shape: str = "fanout") -> Path:

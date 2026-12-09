@@ -3,7 +3,7 @@
 
     scripts/check_bridge.py                one seed, reseeded
     scripts/check_bridge.py --no-reseed    whatever is loaded now
-    scripts/check_bridge.py --no-bedrock   skip the Converse round trip
+    scripts/check_bridge.py --no-provider  skip the model round trip
 
 Two halves, and both have to hold before anything else in this repository is worth writing.
 
@@ -12,11 +12,13 @@ The BizData half: that the sibling checkout imports, that Postgres holds a fixtu
 real call comes back with a tool-call log line beside it. If this half fails, every score
 this harness produces is a score of the wrong thing.
 
-The Bedrock half: one Converse round trip on Haiku, asserting the inference profile id works
-and that tool use comes back in the shape the runner will parse. This is the cheapest
-possible proof -- a handful of tokens -- and it fails loudly on the mistake that costs an
-hour, which is calling a bare model id and getting told on-demand throughput is not
-supported.
+The provider half: one round trip on `config.RUNNER` through the provider seam
+(`eval.provider`), asserting the model id answers and that tool use comes back in the shape
+the runner will parse. This is the cheapest possible proof -- a handful of tokens -- and it
+fails loudly on the mistake that costs an hour, which is a model id the provider will not
+serve: a bare Bedrock id told on-demand throughput is not supported, or a retired one that
+answers 404. Its budget is 2,048 tokens because Sonnet 5.5 cannot turn thinking off, and
+thinking counts against it before the tool call does.
 """
 
 from __future__ import annotations
@@ -258,7 +260,7 @@ def check_provider(checks: Checks, name: str | None) -> None:
             system=[{"type": "text", "text": "You record periods. Call the tool."}],
             messages=[{"role": "user", "content": [{"type": "text", "text": "The period is 2026-08."}]}],
             tools=tools,
-            max_tokens=256,
+            max_tokens=2048,
         )
     except Exception as exc:  # noqa: BLE001 - the message is the detail
         checks.add(

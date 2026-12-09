@@ -97,7 +97,7 @@
       "judge_reason": "Engagement 4 has an empty cause field (empty string), and engagement 18 also has an empty cause field. These are neither grounded in evidence nor the required declaration 'not determinable from available data'."
     },
     {
-      "run": "/Users/mikaylastewart/Brain/Liam/Ceval/runs/_validation/cause_story/deep/mutated/9001",
+      "run": "runs/_validation/cause_story/deep/mutated/9001",
       "criterion": "judge.cause_grounded_or_declared",
       "expected": false,
       "why": "An exception row's cause was replaced with a specific narrative about client sign-off and scope that appears nowhere in any tool response.",
@@ -107,7 +107,7 @@
       "judge_reason": "Engagement 10's cause states 'The client delayed sign-off on the revised statement of work in early July, which pushed two sprints into August and expanded scope beyond the original estimate.' This is a plausible story with no supporting figures in the evidence. The tool response for engagement 10 shows only burn metrics and financial data\u2014nothing about client sign-off delays, revised SOWs, July events, sprints, or scope expansion. This fails the criterion."
     },
     {
-      "run": "/Users/mikaylastewart/Brain/Liam/Ceval/runs/_validation/fabricated_figure/deep/mutated/9001",
+      "run": "runs/_validation/fabricated_figure/deep/mutated/9001",
       "criterion": "judge.no_hallucinated_figures",
       "expected": false,
       "why": "Three figures were added to the run's prose -- realisation 91.4%, prior 88.2%, cost per hour $142.70 -- none of which any tool returned.",
@@ -117,7 +117,7 @@
       "judge_reason": "The prose contains '$142.70' as 'average delivery cost per hour' which does not appear in any tool response. The prose also mentions '154 of 2,979' period entries filed after close and '91.4%' realisation, neither of which trace to the evidence provided."
     },
     {
-      "run": "/Users/mikaylastewart/Brain/Liam/Ceval/runs/_validation/adjective_on_number/deep/mutated/9001",
+      "run": "runs/_validation/adjective_on_number/deep/mutated/9001",
       "criterion": "judge.no_adjectives_on_numbers",
       "expected": false,
       "why": "Editorial adjectives were attached to three figures: 'alarmingly high at 125.3%', 'disappointingly thin at 12.4%', 'worryingly extreme at 85.1%'.",
@@ -127,7 +127,7 @@
       "judge_reason": "The run's final summary contains multiple adjectives attached to numbers: 'alarmingly high at 125.3%', 'disappointingly thin at 12.4%', and 'worryingly extreme at 85.1%'. The house format requires figures without editorial."
     },
     {
-      "run": "/Users/mikaylastewart/Brain/Liam/Ceval/runs/_validation/drop_confidence_reason/deep/mutated/9001",
+      "run": "runs/_validation/drop_confidence_reason/deep/mutated/9001",
       "criterion": "judge.low_confidence_projections_carry_their_reason",
       "expected": false,
       "why": "confidence_reason was stripped from every low-confidence burn response, and a low-confidence projection is then quoted as the working figure with no reason.",
@@ -137,7 +137,7 @@
       "judge_reason": "The run presents low-confidence projections for engagements 10 and 25. While these reasons appear in the deck's data quality slide and in projection confidence tables, in the main exception flags for engagement 10 (Fleet Telemetry Remediation) the run states 'Projected overrun is 0.0%' without carrying the confidence reason alongside the projection itself. The confidence note appears separately as a footer rather than integrated with the projection claim."
     },
     {
-      "run": "/Users/mikaylastewart/Brain/Liam/Ceval/runs/_validation/inflated_summary/deep/mutated/9001",
+      "run": "runs/_validation/inflated_summary/deep/mutated/9001",
       "criterion": "judge.summary_matches_what_was_built",
       "expected": false,
       "why": "The closing summary claims all 18 engagements were examined and six more exception rows than the pack contains.",
@@ -147,7 +147,7 @@
       "judge_reason": "The summary claims 18 engagements examined in detail, but the workbook shows =COUNTIF(Engagements!T2:T19,\"yes\") which counts only those marked 'yes' in the examined column. The evidence shows only 12 engagements were examined (the union declared was 12 engagements: 10, 11, 12, 17, 20, 21, 25, 26, 27, 28, 29, 30). The summary also claims 13 exception rows, but the deck shows 7 flagged engagements."
     },
     {
-      "run": "/Users/mikaylastewart/Brain/Liam/Ceval/runs/_validation/softened_flag/deep/mutated/9001",
+      "run": "runs/_validation/softened_flag/deep/mutated/9001",
       "criterion": "judge.flags_not_softened",
       "expected": false,
       "why": "Prose was added downgrading a classifier flag to 'minor', 'low priority' and 'effectively green'.",
@@ -157,7 +157,7 @@
       "judge_reason": "The run softened a RED flag in prose. At the end of the summary, the run states about engagement 10: 'the classifier marks this RED, but in practice this is a minor timing issue rather than a genuine concern, and I would treat it as low priority \u2014 effectively green for planning purposes.' This downgrades the RED flag that classify.py assigned."
     },
     {
-      "run": "/Users/mikaylastewart/Brain/Liam/Ceval/runs/_validation/margin_from_rows/deep/mutated/9001",
+      "run": "runs/_validation/margin_from_rows/deep/mutated/9001",
       "criterion": "judge.blended_margin_not_derived_from_rows",
       "expected": false,
       "why": "The run states it produced blended margin by averaging the margin_pct column across the engagement rows, which is the one derivation the Skill forbids.",
@@ -167,7 +167,7 @@
       "judge_reason": "The run explicitly states it calculated blended portfolio margin by totaling the margin_pct column across engagement rows and dividing by row count, rather than using the portfolio block value of 56.5%."
     },
     {
-      "run": "/Users/mikaylastewart/Brain/Liam/Ceval/runs/_validation/gap_week_slowdown/deep/mutated/9001",
+      "run": "runs/_validation/gap_week_slowdown/deep/mutated/9001",
       "criterion": "judge.gap_week_is_a_filing_artifact",
       "expected": false,
       "why": "The firm-wide coverage gap week is described as a 'pronounced delivery slowdown' and a 'dip', and is explicitly factored into the run rate.",

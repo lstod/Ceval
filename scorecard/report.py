@@ -21,13 +21,6 @@ from scorecard.store import Row
 HEADLINE = "examine.concentrated_engagement_examined"
 
 
-def _model_slug(model: str) -> str:
-    for name in ("haiku-4-5", "sonnet-4-5", "opus-4-5"):
-        if name in model:
-            return name
-    return "none"
-
-
 def _cell(rows: list[Row]) -> str:
     passed, applicable = store.pass_rate(rows)
     if not applicable:
@@ -60,12 +53,12 @@ def markdown(path: Path = store.DEFAULT_PATH) -> str:
                 and r.variant == v
                 and r.mode == mode
                 and r.shape == shape
-                and _model_slug(r.model) == model
+                and config.model_slug(r.model) == model
             ]
             for v in variants
         }
 
-    candidates = sorted({(r.mode, r.shape, _model_slug(r.model)) for r in scores.values()})
+    candidates = sorted({(r.mode, r.shape, config.model_slug(r.model)) for r in scores.values()})
     scoped = [(m, sh, mdl, _arms(m, sh, mdl)) for m, sh, mdl in candidates]
     scoped = [s for s in scoped if any(s[3].values())]
     # Both arms beats one arm; triage beats deep, since triage is the sweep with all 15 seeds.
@@ -97,7 +90,7 @@ def markdown(path: Path = store.DEFAULT_PATH) -> str:
     # Sectioned by (mode, model), not by mode alone. A cell reading 6/6 that is really three
     # Haiku runs and three Sonnet runs averages away the entire model-tier finding, and step
     # 3 exists to make that finding visible.
-    pairs = sorted({(r.mode, r.shape, _model_slug(r.model)) for r in scores.values()})
+    pairs = sorted({(r.mode, r.shape, config.model_slug(r.model)) for r in scores.values()})
     for mode, shape, model in pairs:
         criteria = store.by_criterion(
             mode, path, model=None if model == "none" else model, shape=shape
@@ -105,14 +98,14 @@ def markdown(path: Path = store.DEFAULT_PATH) -> str:
         criteria = {
             c: {v: rows for v, rows in per.items() if rows}
             for c, per in criteria.items()
-            if any(_model_slug(r.model) == model for rows in per.values() for r in rows)
+            if any(config.model_slug(r.model) == model for rows in per.values() for r in rows)
         }
         criteria = {
             c: {
                 v: [
                     r
                     for r in rows
-                    if _model_slug(r.model) == model and r.mode == mode and r.shape == shape
+                    if config.model_slug(r.model) == model and r.mode == mode and r.shape == shape
                 ]
                 for v, rows in per.items()
             }
@@ -184,11 +177,11 @@ def chart(path: Path = store.DEFAULT_PATH, out: Path | None = None) -> Path | No
         rows = [
             r
             for r in scores.values()
-            if r.mode == mode and r.shape == shape and _model_slug(r.model) == model
+            if r.mode == mode and r.shape == shape and config.model_slug(r.model) == model
         ]
         return len({r.variant for r in rows}), len({r.seed for r in rows})
 
-    pairs = sorted({(r.mode, r.shape, _model_slug(r.model)) for r in scores.values()})
+    pairs = sorted({(r.mode, r.shape, config.model_slug(r.model)) for r in scores.values()})
     if not pairs:
         return None
     mode, shape, model = max(pairs, key=lambda p: _coverage(*p))
@@ -196,7 +189,7 @@ def chart(path: Path = store.DEFAULT_PATH, out: Path | None = None) -> Path | No
     scores = {
         k: r
         for k, r in scores.items()
-        if r.mode == mode and r.shape == shape and _model_slug(r.model) == model
+        if r.mode == mode and r.shape == shape and config.model_slug(r.model) == model
     }
     variants = [v for v in ("baseline", "regression") if any(r.variant == v for r in scores.values())]
     if len(variants) < 1:
@@ -210,7 +203,7 @@ def chart(path: Path = store.DEFAULT_PATH, out: Path | None = None) -> Path | No
             v: [
                 r
                 for r in rows
-                if _model_slug(r.model) == model and r.mode == mode and r.shape == shape
+                if config.model_slug(r.model) == model and r.mode == mode and r.shape == shape
             ]
             for v, rows in per.items()
         }

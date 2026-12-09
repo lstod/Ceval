@@ -9,6 +9,7 @@ one-line change here and nowhere else.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 CEVAL_ROOT = Path(__file__).resolve().parents[1]
@@ -46,10 +47,18 @@ REGION = "us-west-2"
 # runner instead of the Skill edit.
 
 HAIKU = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
-SONNET = "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
+# Every recorded sweep and the first judge validation ran on this. The Anthropic API now
+# answers 404 for it (docs/evidence/step-q4-model-swap.md), so it stays only so that the
+# stored runs keep a price and a slug.
+SONNET_4_5 = "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
+# The Anthropic API id, which is a pinned snapshot even without a date in it. It has no
+# inference-profile form: Bedrock lists Sonnet 5.5 as `anthropic.claude-sonnet-5-5` on the
+# bedrock-mantle endpoint, BedrockProvider calls bedrock-runtime, and the account is blocked
+# there anyway, so BedrockProvider cannot serve claude-sonnet-5-5.
+SONNET_5_5 = "claude-sonnet-5-5"
 
-RUNNER = SONNET
-JUDGE = SONNET
+RUNNER = SONNET_5_5
+JUDGE = SONNET_5_5
 
 # Kept so the gate is reproducible: `--model haiku` re-runs it.
 GATE_RUNNER = HAIKU
@@ -64,9 +73,13 @@ GATE_RUNNER = HAIKU
 # measurable here rather than assumed: these are two settings, not one.
 LEG_MODEL = HAIKU
 
-# USD per million tokens, from the Bedrock price list. Cache reads bill at roughly a tenth of
-# the input rate, cache writes at 1.25x. These drive the scorecard's cost column, so a run
-# reports what it cost rather than what it was estimated to cost.
+# USD per million tokens. These drive the scorecard's cost column, so a run reports what it
+# cost rather than what it was estimated to cost.
+#
+# The two 4.5 entries are from the Bedrock price list, where cache reads bill at a tenth of
+# the input rate and cache writes at 1.25x. That ratio is theirs, not a rule: Sonnet 5.5 is
+# priced from https://docs.claude.com/en/docs/about-claude/pricing (checked 2026-12-08),
+# where its cache hits are 0.05x input and `cache_write` is the 5-minute rate.
 PRICING = {
     "us.anthropic.claude-haiku-4-5-20251001-v1:0": {
         "input": 1.00, "output": 5.00, "cache_read": 0.10, "cache_write": 1.25,
@@ -74,6 +87,19 @@ PRICING = {
     "us.anthropic.claude-sonnet-4-5-20250929-v1:0": {
         "input": 3.00, "output": 15.00, "cache_read": 0.30, "cache_write": 3.75,
     },
+    "claude-sonnet-5-5": {
+        "input": 2.00, "output": 10.00, "cache_read": 0.10, "cache_write": 2.50,
+    },
+}
+
+# What `--model` accepts besides a full id. Bare `sonnet` means the current Sonnet, because
+# the retired one can only 404; `sonnet-4-5` names it explicitly for anything historical.
+MODEL_ALIASES = {
+    "haiku": HAIKU,
+    "sonnet": SONNET_5_5,
+    "haiku-4-5": HAIKU,
+    "sonnet-4-5": SONNET_4_5,
+    "sonnet-5-5": SONNET_5_5,
 }
 
 # --- BizData ----------------------------------------------------------------------------
@@ -120,3 +146,43 @@ def price(model: str) -> dict[str, float]:
             f"report a cost of zero for a model that was billed."
         )
     return PRICING[model]
+
+
+_SLUG = re.compile(r"claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?=$|[-:@.])")
+
+
+def model_slug(model: str) -> str:
+    """`us.anthropic.claude-haiku-4-5-...` -> `haiku-4-5`. The reference run has no model.
+
+    Derived from the id rather than looked up in a list, because the list was kept in three
+    places and a model missing from it got the slug `none` -- the reference run's directory.
+    An id this cannot read raises instead: a run stored under the wrong slug is lost quietly.
+    """
+    if not model or model.startswith("none"):
+        return "none"
+    match = _SLUG.search(model)
+    if not match:
+        raise ValueError(f"cannot derive a run-directory slug from model id {model!r}")
+    family, major, minor = match.groups()
+    return f"{family}-{major}-{minor}" if minor else f"{family}-{major}"
+
+
+def _priced_id(model: str) -> str:
+    # The lookup `provider._bedrock_id` makes, without importing provider (which imports
+    # this module): a PRICING key as is, or an Anthropic id whose inference-profile form is
+    # one. tests/test_models.py pins that the two agree.
+    if model in PRICING:
+        return model
+    return f"us.anthropic.{model}-v1:0"
+
+
+def resolve_model(name: str) -> str:
+    """Alias or full id -> full id, refusing anything that could not be stored or costed.
+
+    Called before the first reseed or model call. Both failures would otherwise surface in
+    `persist()`, after the run had been paid for.
+    """
+    model = MODEL_ALIASES.get(name, name)
+    model_slug(model)
+    price(_priced_id(model))
+    return model

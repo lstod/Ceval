@@ -32,6 +32,9 @@ from typing import Any, Callable
 
 from eval import config
 
+# The stored copies; read, never rebuilt in place. They are the evidence the recorded
+# agreement figures were measured on, so a rebuild goes to a directory of its own and
+# tests/test_mutations.py proves it comes out byte-identical.
 VALIDATION_DIR = config.RUNS_DIR / "_validation"
 
 
@@ -234,15 +237,21 @@ MUTATIONS: list[Mutation] = [
 ]
 
 
-def build(source: Path, only: list[str] | None = None) -> list[tuple[Mutation, Path]]:
-    """Write one mutated copy of `source` per mutation, and return where they went."""
+def build(source: Path, target_dir: Path, only: list[str] | None = None) -> list[tuple[Mutation, Path]]:
+    """Write one mutated copy of `source` per mutation under target_dir/<name>/deep/mutated/<seed>.
+
+    Refuses, before writing anything, if any target already exists. This used to delete and
+    rewrite them, and the targets were the stored copies under `runs/_validation/`.
+    """
+    seed = str(json.loads((source / "run.json").read_text())["seed"])
+    chosen = [m for m in MUTATIONS if not only or m.name in only]
+    targets = [target_dir / m.name / "deep" / "mutated" / seed for m in chosen]
+    existing = [t for t in targets if t.exists()]
+    if existing:
+        raise FileExistsError(f"{len(existing)} target(s) already exist, first {existing[0]}")
+
     out: list[tuple[Mutation, Path]] = []
-    for mutation in MUTATIONS:
-        if only and mutation.name not in only:
-            continue
-        target = VALIDATION_DIR / mutation.name / "deep" / "mutated" / str(json.loads((source / "run.json").read_text())["seed"])
-        if target.exists():
-            shutil.rmtree(target)
+    for mutation, target in zip(chosen, targets):
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(source, target)
 
