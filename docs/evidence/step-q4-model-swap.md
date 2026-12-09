@@ -161,11 +161,15 @@ Deviation: the plan said to run `check_bridge.py` once, but the plain run's outp
   paths, and history was not rewritten.
 - The judge and the runner are now the same model, `claude-sonnet-5-5`. No Sonnet 5.5 runs are
   recorded yet; every recorded Sonnet run was Sonnet 4.5 judged by Sonnet 4.5, so this is not
-  new, but a model grading its own output shares its blind spots. `rubric/judge.py`'s docstring still says "a different model
-  from the runner": the file is frozen byte for byte, so the caveat lives here and in
-  `rubric/rubric.md`.
+  new, but a model grading its own output shares its blind spots. `rubric/judge.py`'s
+  docstring still says "a different model from the runner": the file is frozen byte for byte,
+  so the caveat lives here and in `rubric/rubric.md`.
 - `scripts/check_sweeps.py --seed` compares only runs stored under `config.RUNNER`. Until
   Sonnet 5.5 sweeps exist it finds none and skips silently.
+- `scripts/score.py --judge` stores judge rows under the judge's model, not the run's, so with
+  the judge now Sonnet 5.5, judging a stored Sonnet 4.5 run lands in a separate `sonnet-5-5`
+  section and `store.totals()` counts it as extra runs. `score.py` is unchanged here; a later
+  item that re-judges stored runs has to handle it.
 - The hand-label rows inside `agreement-sonnet-4-5.json` still carry the pre-shape run paths
   (`runs/baseline/deep/<model>/<seed>`), as they were recorded; `labels.jsonl` now points at
   the stored `runs/baseline/deep/fanout/...` runs.
