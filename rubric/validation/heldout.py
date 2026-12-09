@@ -366,7 +366,7 @@ STATEMENT = ("This judge scores the same 32 held-out pairs once. Its figure is r
 SECOND_RULING = ("judge-verdicts-string Gate 1, gate-keeper efe8ab02, 2026-12-09: a narrow, disclosed exception "
                  "to the judge-heldout non-goal")
 PLANNED_USD = "about 1.06-1.10"
-FREEZE_NAME = re.compile(r"heldout-freeze(-[^/]*)?\.json")
+FREEZE_NAME = re.compile(r"heldout-freeze[^/]*\.json")
 
 
 def freeze_files() -> list[str]:
@@ -2944,6 +2944,115 @@ def check_figures_json(which: Freeze = FIRST) -> None:
             raise CheckFailed(f"figures: {rel} {found} differs from its recomputation from the committed files")
 
 
+# --- verify: the second freeze --------------------------------------------------------------------
+
+SECOND_KEYS = ("freeze", "judge_sha", "judge_model", "files", "source", "frozen_at", "base_commit", "branch_base",
+               "first_freeze", "fix_commit", "fix_parent_sha", "ruling", "statement", "planned",
+               "in_sample_no_verdict", "no_verdict_ruling")
+
+
+def check_freezes() -> dict[str, Any]:
+    """Step 9: exactly the two freeze files, the second added once and never touched again, with
+    every field as `freeze --second` writes it. Returns the second record."""
+    files = freeze_files()
+    if files != sorted([FREEZE, FREEZE_2]):
+        extra = next((f for f in files if f not in (FREEZE, FREEZE_2)), FREEZE_2)
+        raise CheckFailed(f"freezes: {extra} {'exists' if extra in files else 'is missing'}; there are exactly "
+                          f"two freeze files, {FREEZE} and {FREEZE_2}")
+    touched = _log(FREEZE_2)
+    if len(touched) != 1 or _log(FREEZE_2, added=True) != touched:
+        raise CheckFailed(f"freezes: {FREEZE_2} is touched by {len(touched)} commits, not only the one adding it")
+    record, first = frozen(SECOND), frozen(FIRST)
+    agreed = _read_json(AGREEMENT, "freezes")["judge_vs"]["consensus"]["agreement"]
+    expected = {
+        "freeze": 2, "judge_model": FROZEN_MODEL, "files": first["files"], "source": first["source"],
+        "base_commit": _git("rev-parse", f"{touched[0]}^").stdout.strip(),
+        "first_freeze": {"path": FREEZE, "commit": FIRST_FREEZE_COMMIT, "judge_sha": first["judge_sha"],
+                         "agreement": AGREEMENT, "published_in": FIRST_MERGE,
+                         "figure": f"{agreed['k']}/{agreed['n']}"},
+        "ruling": SECOND_RULING, "statement": STATEMENT,
+        "planned": {"calls": len(needed_calls()), "usd": PLANNED_USD},
+        "in_sample_no_verdict": first["in_sample_no_verdict"], "no_verdict_ruling": first["no_verdict_ruling"],
+    }
+    if sorted(record) != sorted(SECOND_KEYS):
+        raise CheckFailed(f"freezes: {FREEZE_2} keys are {sorted(record)}, not the Format's")
+    for key, value in expected.items():
+        if record[key] != value:
+            raise CheckFailed(f"freezes: {FREEZE_2} {key} is {record[key]!r}, not {value!r}")
+    try:
+        _when(record["frozen_at"])
+    except (TypeError, ValueError) as exc:
+        raise CheckFailed(f"freezes: {FREEZE_2} frozen_at {record['frozen_at']!r} is not a UTC time") from exc
+    if _commit(str(record["branch_base"])) != record["branch_base"]:
+        raise CheckFailed(f"freezes: {FREEZE_2} branch_base {record['branch_base']!r} is not a commit")
+    return record
+
+
+def check_parse_fix(record: dict[str, Any]) -> None:
+    """Step 10: the fix commit the second freeze names is the one fix commit, and it is confined."""
+    fix = fix_commit()
+    if fix != record["fix_commit"]:
+        raise CheckFailed(f"parse fix: {FREEZE_2} names fix commit {record['fix_commit']}, not {fix}")
+    check_parse_fix_only()
+
+
+def check_second_judge(record: dict[str, Any]) -> None:
+    """Step 11: the second sha holds at the freeze-2 commit and at HEAD, no judge file changed since,
+    and the fix's parent is still the first judge."""
+    f2 = resolve(FREEZE_2)
+    at, current = judge_sha_at(f2, record), judge_sha()
+    if not at == current == record["judge_sha"]:
+        raise CheckFailed(f"second judge: judge sha {current} at HEAD, {at} at the freeze-2 commit {f2[:12]}, "
+                          f"recorded {record['judge_sha']}")
+    if _git("diff", "--quiet", f2, "HEAD", "--", JUDGE_PY, "eval/provider.py", check=False).returncode != 0:
+        raise CheckFailed(f"second judge: rubric/judge.py or eval/provider.py changed after the freeze-2 commit {f2[:12]}")
+    first = frozen(FIRST)["judge_sha"]
+    if record["fix_parent_sha"] != first:
+        raise CheckFailed(f"second judge: {FREEZE_2} fix_parent_sha {record['fix_parent_sha']} is not the first sha {first}")
+
+
+def _committed_at(commit: str) -> datetime:
+    return datetime.fromtimestamp(int(_git("show", "-s", "--format=%ct", commit).stdout.strip()), timezone.utc)
+
+
+def check_order(record: dict[str, Any]) -> None:
+    """Step 12: first merge, fix, second freeze, second judge log, second agreement, each an ancestor
+    of the next as far as they exist; every second call after the freeze; `branch_base` between the
+    first merge and the second freeze."""
+    f2 = resolve(FREEZE_2)
+    chain = [("FIRST_MERGE", FIRST_MERGE), ("the fix commit", record["fix_commit"]), ("the freeze-2 commit", f2)]
+    logged = _log(JUDGE_LOG_2)
+    if logged:
+        chain.append((f"the first commit touching {JUDGE_LOG_2}", logged[0]))
+        if path(AGREEMENT_2).exists() or _log(AGREEMENT_2):
+            try:
+                chain.append((f"the commit adding {AGREEMENT_2}", resolve(AGREEMENT_2)))
+            except CheckFailed as exc:
+                raise CheckFailed(f"order: {exc}") from exc
+    for (a_name, a), (b_name, b) in zip(chain, chain[1:]):
+        if not _ancestor(a, b):
+            raise CheckFailed(f"order: {a_name} {a[:12]} is not an ancestor of {b_name} {b[:12]}")
+    after = max(_committed_at(f2), _when(record["frozen_at"]))
+    for name, items, stamp in ((JUDGE_LOG_2, read_judge_log(SECOND), "scored_at"),
+                               (CRASHES_2, read_crashes(SECOND), "crashed_at")):
+        for item in items:
+            if _when(item[stamp]) <= after:
+                raise CheckFailed(f"order: {name} {item['run']} {item['batch']} {stamp} {item[stamp]} is not after "
+                                  f"the second freeze ({after.strftime(TS_FORMAT)})")
+    base = record["branch_base"]
+    if not _ancestor(FIRST_MERGE, base) or not _ancestor(base, f2):
+        raise CheckFailed(f"order: branch_base {base[:12]} is not between FIRST_MERGE {FIRST_MERGE[:12]} and the "
+                          f"freeze-2 commit {f2[:12]}")
+
+
+def verify_second() -> None:
+    """Steps 9-16, run when a freeze file other than the first exists."""
+    record = check_freezes()
+    check_parse_fix(record)
+    check_second_judge(record)
+    check_order(record)
+
+
 def verify() -> dict[str, Any]:
     """Every integrity and ordering check of AC-20, in order. Raises CheckFailed on the first violation."""
     base, freeze_c, build_c = check_commits()
@@ -2968,6 +3077,8 @@ def verify() -> dict[str, Any]:
     check_first_artifacts()
     check_home()
     check_scores()
+    if freeze_files() != [FREEZE]:
+        verify_second()
     check_readme()
     check_evidence()
     return {"ok": True, "base": base, "freeze_commit": freeze_c, "build_commit": build_c}

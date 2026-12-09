@@ -300,6 +300,34 @@ def stage_second(root: Path, mp, *, freeze: bool = True) -> str:
     return fix
 
 
+def finish_second(root: Path, fake: Fake | None = None) -> None:
+    """Score the second freeze with `fake` (a list-sending `Fake` by default), re-running `score
+    --freeze 2` while a crashed call waits for its re-sample, commit both second logs together, then
+    agree --freeze 2 and commit its file alone, on a repository `stage_second` left frozen."""
+    import pytest
+
+    from eval import provider
+    from rubric.validation import heldout
+
+    fake = fake or Fake()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(provider, "get", lambda name=None: fake)
+        mp.setattr(heldout, "utc_now", lambda: SCORED_AT_2)
+        for _ in range(3):
+            if not heldout.score(None, heldout.SECOND)["pending"]:
+                break
+    logs = [heldout.JUDGE_LOG_2] + ([heldout.CRASHES_2] if (root / heldout.CRASHES_2).exists() else [])
+    commit(root, "second judge", *logs)
+    heldout.agree(heldout.SECOND)
+    commit(root, "second agreement", heldout.AGREEMENT_2)
+
+
+def second_anchors(root: Path, mp) -> None:
+    """Patch the anchors, through `mp`, for a copy of a repository `stage_second` built: its `main`
+    is the first merge."""
+    _anchors(root, git(root, "rev-parse", "main"), mp)
+
+
 def _anchors(root: Path, merge: str, mp) -> None:
     """Patch heldout's four first-freeze anchors, through `mp`, to `merge` and the commits around it."""
     from rubric.validation import heldout

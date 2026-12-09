@@ -903,3 +903,172 @@ def test_verify_fails_on_a_missing_figure(repo, capsys):
 def test_computed_at_is_not_a_figure(repo):
     _edit_json(repo, heldout.AGREEMENT, lambda d: d.update(computed_at="2031-01-01T00:00:00Z"))
     assert heldout.check_figures_json() is None
+
+
+# --- the second freeze (AC-7, AC-12, AC-13, AC-14, AC-25) -------------------------------------------
+# `second` is `repo` taken through the first merge, the parse fix, the second freeze, a fake second
+# scoring, its agreement and four-row docs, all on `judge-verdicts-string`.
+
+
+def _insert_after(text: str, anchor: str, *new: str) -> str:
+    lines = text.split("\n")
+    i = lines.index(anchor) + 1
+    return "\n".join(lines[:i] + list(new) + lines[i:])
+
+
+def docs2(root: Path) -> dict[str, str]:
+    """The three docs as they must read once the second figure exists, built from the first docs on
+    disk by adding lines only."""
+    first, second = _result(root), json.loads((root / heldout.AGREEMENT_2).read_text())
+    row3, row4 = heldout.heldout_row(first), heldout.heldout_row(second, heldout.SECOND_STATUS)
+    out = {rel: (root / rel).read_text() for rel in (heldout.README, heldout.RUBRIC_MD, heldout.EVIDENCE)}
+    out[heldout.README] = _insert_after(out[heldout.README], row3, row4)
+    out[heldout.RUBRIC_MD] = _insert_after(out[heldout.RUBRIC_MD], row3, row4)
+    return out
+
+
+def finish_second(root: Path, fake: helpers.Fake | None = None) -> None:
+    helpers.finish_second(root, fake)
+    for rel, text in docs2(root).items():
+        (root / rel).write_text(text)
+    helpers.commit(root, "second docs", heldout.README, heldout.RUBRIC_MD, heldout.EVIDENCE)
+
+
+def _second_stage(root: Path, fake: helpers.Fake | None = None) -> Path:
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(heldout, "ROOT", root)
+        mp.setattr(heldout, "JUDGE_ROOT", root)
+        helpers.stage(root, labelled=True)
+        finish(root)
+        helpers.stage_second(root, mp)
+        finish_second(root, fake)
+    return root
+
+
+@pytest.fixture(scope="module")
+def passing_second(tmp_path_factory):
+    return _second_stage(tmp_path_factory.mktemp("verify-second") / "repo")
+
+
+def _copy_second(source: Path, tmp_path: Path, monkeypatch) -> Path:
+    root = tmp_path / "repo"
+    shutil.copytree(source, root)
+    monkeypatch.setattr(heldout, "ROOT", root)
+    monkeypatch.setattr(heldout, "JUDGE_ROOT", root)
+    helpers.second_anchors(root, monkeypatch)
+    return root
+
+
+@pytest.fixture
+def second(passing_second, tmp_path, monkeypatch):
+    return _copy_second(passing_second, tmp_path, monkeypatch)
+
+
+def test_second_fixture_is_on_the_branch_with_both_freezes(second):
+    assert helpers.git(second, "branch", "--show-current") == "judge-verdicts-string"
+    assert heldout.freeze_files() == sorted([heldout.FREEZE, heldout.FREEZE_2])
+    assert heldout.check_freezes()["fix_commit"] == heldout.fix_commit()
+
+
+@pytest.mark.parametrize("tracked", [True, False])
+def test_second_third_freeze_file(second, capsys, tracked):
+    third = "rubric/validation/heldout-freeze-3.json"
+    shutil.copy(second / heldout.FREEZE_2, second / third)
+    if tracked:
+        helpers.commit(second, "a third freeze", third)
+    err = _fails(capsys, "freezes:")
+    assert third in err
+
+
+def test_second_judge_commit_after_the_freeze(second, capsys):
+    judge = second / "rubric" / "judge.py"
+    judge.write_text(judge.read_text() + "\n# a later edit\n")
+    helpers.commit(second, "edit the judge", "rubric/judge.py")
+    err = _fails(capsys, "judge:")
+    assert "2 commits after" in err
+    with pytest.raises(heldout.CheckFailed, match="parse fix: 2 commits after"):
+        heldout.fix_commit()
+
+
+def test_second_provider_commit_after_the_freeze(second, capsys):
+    prov = second / "eval" / "provider.py"
+    prov.write_text(prov.read_text() + "\n# a later edit\n")
+    helpers.commit(second, "edit the provider", "eval/provider.py")
+    err = _fails(capsys, "parse fix:")
+    assert "eval/provider.py changed after" in err
+
+
+def test_second_judge_sha_moved(second, capsys):
+    judge = second / "rubric" / "judge.py"
+    judge.write_text(judge.read_text() + "\n# not committed\n")
+    err = _fails(capsys, "second judge:")
+    assert "at HEAD" in err
+
+
+def test_second_freeze_file_touched_twice(second, capsys):
+    _edit_json(second, heldout.FREEZE_2, lambda d: d.update(planned={"calls": 1, "usd": "0"}))
+    helpers.commit(second, "edit the second freeze", heldout.FREEZE_2)
+    err = _fails(capsys, "freezes:")
+    assert "touched by 2 commits" in err
+
+
+@pytest.mark.parametrize("key, value, check", [
+    ("statement", "Reported if it goes up.", "freezes:"),
+    ("ruling", "none", "freezes:"),
+    ("planned", {"calls": 1, "usd": "0"}, "freezes:"),
+    ("first_freeze", {}, "freezes:"),
+    ("base_commit", "0" * 40, "freezes:"),
+    ("frozen_at", "yesterday", "freezes:"),
+    ("branch_base", "e" * 40, "freezes:"),
+    ("fix_commit", "0" * 40, "parse fix:"),
+    ("judge_sha", "0" * 64, "second judge:"),
+    ("fix_parent_sha", "0" * 64, "second judge:"),
+])
+def test_second_freeze_file_wrong_field(second, capsys, key, value, check):
+    _edit_json(second, heldout.FREEZE_2, lambda d: d.update({key: value}))
+    _fails(capsys, check)
+
+
+def test_second_freeze_file_extra_key(second, capsys):
+    _edit_json(second, heldout.FREEZE_2, lambda d: d.update(note="x"))
+    _fails(capsys, "freezes:")
+
+
+def test_second_freeze_committed_after_the_first_log(second, capsys):
+    old = helpers.git(second, "rev-parse", "HEAD")
+    f2 = heldout.resolve(heldout.FREEZE_2)
+    helpers.git(second, "reset", "-q", "--hard", f"{f2}^")
+    helpers.git(second, "checkout", old, "--", heldout.JUDGE_LOG_2)
+    helpers.commit(second, "second judge", heldout.JUDGE_LOG_2)
+    helpers.git(second, "checkout", old, "--", heldout.FREEZE_2)
+    _edit_json(second, heldout.FREEZE_2, lambda d: d.update(base_commit=helpers.git(second, "rev-parse", "HEAD")))
+    helpers.commit(second, "second freeze", heldout.FREEZE_2)
+    helpers.git(second, "checkout", old, "--", heldout.AGREEMENT_2, heldout.README, heldout.RUBRIC_MD, heldout.EVIDENCE)
+    helpers.commit(second, "the rest", heldout.AGREEMENT_2, heldout.README, heldout.RUBRIC_MD, heldout.EVIDENCE)
+    err = _fails(capsys, "order:")
+    assert f"is not an ancestor of the first commit touching {heldout.JUDGE_LOG_2}" in err
+
+
+def test_second_agreement_committed_before_the_log(second, capsys):
+    old = helpers.git(second, "rev-parse", "HEAD")
+    helpers.git(second, "reset", "-q", "--hard", heldout.resolve(heldout.FREEZE_2))
+    helpers.git(second, "checkout", old, "--", heldout.AGREEMENT_2)
+    helpers.commit(second, "second agreement", heldout.AGREEMENT_2)
+    helpers.git(second, "checkout", old, "--", heldout.JUDGE_LOG_2, heldout.README, heldout.RUBRIC_MD, heldout.EVIDENCE)
+    helpers.commit(second, "the rest", heldout.JUDGE_LOG_2, heldout.README, heldout.RUBRIC_MD, heldout.EVIDENCE)
+    err = _fails(capsys, "order:")
+    assert f"is not an ancestor of the commit adding {heldout.AGREEMENT_2}" in err
+
+
+def test_second_scored_before_the_freeze(second, capsys):
+    rows = [json.loads(line) for line in (second / heldout.JUDGE_LOG_2).read_text().splitlines()]
+    rows[3]["scored_at"] = "2020-01-01T00:00:00Z"
+    (second / heldout.JUDGE_LOG_2).write_text("".join(json.dumps(r) + "\n" for r in rows))
+    err = _fails(capsys, "order:")
+    assert "scored_at 2020-01-01T00:00:00Z is not after the second freeze" in err
+
+
+def test_second_branch_base_not_after_the_first_merge(second, capsys):
+    _edit_json(second, heldout.FREEZE_2, lambda d: d.update(branch_base=heldout.FIRST_BASE))
+    err = _fails(capsys, "order:")
+    assert "branch_base" in err
