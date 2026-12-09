@@ -186,7 +186,8 @@ def test_score_records_a_crash_and_exits_3(repo, monkeypatch, capsys):
     assert c["pair_ids"] == sorted(r["pair_id"] for r in heldout.read_set() if (r["run"], r["batch"]) == (run, batch))
     assert c["judge_sha"] == json.loads((repo / heldout.FREEZE).read_text())["judge_sha"]
     assert c["judge_model"] == config.JUDGE and c["backfilled"] is False
-    assert c["error"] == "AttributeError: 'str' object has no attribute 'get'"
+    assert c["error"] == ("ValueError: score verdicts is a string that is not valid JSON: "
+                          "Expecting ',' delimiter: line 1 column 82 (char 81)")
     assert re.fullmatch(r"rubric/judge\.py:\d+", c["where"])
     assert c["usage"]["input_tokens"] == 1000 and c["usage"]["output_tokens"] == 100
     assert c["cost_usd"] == round(provider.Usage(input_tokens=1000, output_tokens=100).cost(config.JUDGE), 6) > 0
