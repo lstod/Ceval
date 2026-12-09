@@ -31,8 +31,6 @@ from eval import config, provider as provider_mod  # noqa: E402
 from eval.bizdata import require_service_caller, reseed  # noqa: E402
 from eval.runner import Runner, persist  # noqa: E402
 
-MODELS = {"haiku": config.HAIKU, "sonnet": config.SONNET}
-
 
 async def one(args, seed: int, variant: str, workdir: Path):
     provider = provider_mod.get(args.provider)
@@ -41,7 +39,7 @@ async def one(args, seed: int, variant: str, workdir: Path):
         seed=seed,
         variant=variant,
         mode=args.mode,
-        model=MODELS.get(args.model, args.model),
+        model=args.model,
         shape=args.shape,
         workdir=workdir,
     )
@@ -64,6 +62,9 @@ def main() -> int:
     )
     parser.add_argument("--provider", choices=("anthropic", "bedrock"), default=None)
     args = parser.parse_args()
+    # Before the first reseed: an id with no price or no slug fails here, not in persist()
+    # after thirty runs have been paid for.
+    args.model = config.resolve_model(args.model)
 
     logging.getLogger("bizdata.toolcall").handlers.clear()
     logging.getLogger("bizdata.toolcall").propagate = False
@@ -82,7 +83,7 @@ def main() -> int:
 
     print(
         f"{planned} run(s): {len(seeds)} seed(s) x {len(args.variants)} variant(s), "
-        f"{args.mode}/{args.shape} on {MODELS.get(args.model, args.model)}\n"
+        f"{args.mode}/{args.shape} on {args.model}\n"
     )
 
     for seed in seeds:

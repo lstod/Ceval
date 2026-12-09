@@ -27,8 +27,6 @@ from eval import config, provider as provider_mod  # noqa: E402
 from eval.bizdata import require_service_caller, reseed  # noqa: E402
 from eval.runner import Runner, persist  # noqa: E402
 
-MODELS = {"haiku": config.HAIKU, "sonnet": config.SONNET}
-
 
 async def go(args: argparse.Namespace, workdir: Path) -> int:
     provider = provider_mod.get(args.provider)
@@ -37,7 +35,7 @@ async def go(args: argparse.Namespace, workdir: Path) -> int:
         seed=args.seed,
         variant=args.variant,
         mode=args.mode,
-        model=MODELS.get(args.model, args.model),
+        model=args.model,
         shape=args.shape,
         workdir=workdir,
     )
@@ -78,6 +76,9 @@ def main() -> int:
     parser.add_argument("--no-reseed", action="store_true")
     parser.add_argument("--keep", type=Path, help="keep the working directory here")
     args = parser.parse_args()
+    # Before the reseed: an id with no price or no slug fails here, not in persist() after
+    # the run has been paid for.
+    args.model = config.resolve_model(args.model)
 
     logging.getLogger("bizdata.toolcall").handlers.clear()
     logging.getLogger("bizdata.toolcall").propagate = False
