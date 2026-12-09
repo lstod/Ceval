@@ -1265,6 +1265,111 @@ def audit(transcript: str | Path, allowed_dir: str | Path, labeller: str, chunk_
                                    "prompt_matches", "paths_outside_allowed", "disallowed_tools", "labels_sha256")}
 
 
+LABELS_NAME = re.compile(r"labeller_([ab])_chunk(\d+)_attempt(\d+)(_audit\.json|\.jsonl)")
+
+
+def effective_attempts() -> dict[tuple[str, int], dict[str, Any]]:
+    """The highest-numbered audit of each (labeller, chunk)."""
+    return {key: per[max(per)] for key, per in read_audits().items()}
+
+
+def read_labels(labeller: str, chunk_n: int, attempt: int) -> dict[str, dict[str, Any]]:
+    rows = [json.loads(line) for line in path(labels_rel(labeller, chunk_n, attempt)).read_text().splitlines() if line.strip()]
+    return {r["id"]: r for r in rows}
+
+
+def check_labels() -> None:
+    """AC-17 and AC-18 over `heldout-labels/`. Returns None; raises CheckFailed on the first violation."""
+    from rubric.validation import labeller_audit as la
+
+    chunks = read_chunks()
+    folder = path(LABELS)
+    names = sorted(p.name for p in folder.iterdir()) if folder.exists() else []
+    for name in names:
+        m = LABELS_NAME.fullmatch(name)
+        if not m or m[2] not in chunks:
+            raise CheckFailed(f"labels: {name} is not a labeller file of this set")
+        if m[4] == ".jsonl" and labels_rel(m[1], int(m[2]), int(m[3]), audit=True).rsplit("/", 1)[1] not in names:
+            raise CheckFailed(f"labels: {name} has no audit")
+
+    audits = read_audits()
+    ids_seen: set[str] = set()
+    models: set[str] = set()
+    for labeller in LABELLERS:
+        for n, ids in chunks.items():
+            where = f"labeller {labeller} chunk {n}"
+            attempts = audits.get((labeller, int(n)))
+            if not attempts:
+                raise CheckFailed(f"labels: {where} has no attempt")
+            numbers = sorted(attempts)
+            if numbers != list(range(1, len(numbers) + 1)):
+                raise CheckFailed(f"labels: {where} attempts {numbers} are not contiguous from 1")
+            if len(numbers) > MAX_ATTEMPTS:
+                raise CheckFailed(f"labels: {where} has {len(numbers)} attempts, more than {MAX_ATTEMPTS}")
+            for k, record in sorted(attempts.items()):
+                at = f"{where} attempt {k}"
+                if (record.get("labeller"), record.get("chunk"), record.get("attempt")) != (labeller, int(n), k):
+                    raise CheckFailed(f"labels: {at} audit names another labeller, chunk or attempt")
+                if record.get("subagent_id") in ids_seen:
+                    raise CheckFailed(f"labels: {at} reuses subagent {record.get('subagent_id')}")
+                ids_seen.add(record.get("subagent_id"))
+                model = record.get("subagent_model")
+                if not isinstance(model, str) or not model.strip():
+                    raise CheckFailed(f"labels: {at} has no subagent_model")
+                models.add(model)
+                if len(models) > 1:
+                    raise CheckFailed(f"labels: subagent_model differs across audits ({', '.join(sorted(models))})")
+                if record.get("subagent_model_source") != MODEL_SOURCE:
+                    raise CheckFailed(f"labels: {at} subagent_model_source is not {MODEL_SOURCE!r}")
+                copy = path(labels_rel(labeller, int(n), k))
+                if (record.get("labels_sha256") is None) != (not copy.exists()):
+                    raise CheckFailed(f"labels: {at} labels file and labels_sha256 disagree")
+                if copy.exists() and sha256_bytes(copy.read_bytes()) != record["labels_sha256"]:
+                    raise CheckFailed(f"labels: {at} labels file is not the audited byte copy")
+                if k < numbers[-1] and record.get("ok") and record.get("complete"):
+                    raise CheckFailed(f"labels: {at} is ok and complete but is not the last attempt")
+
+            k = numbers[-1]
+            record = attempts[k]
+            at = f"{where} effective attempt {k}"
+            checks = (
+                (record.get("ok") is True, "is not ok"),
+                (record.get("complete") is True, "is not complete"),
+                (record.get("paths_outside_allowed") == [], "touched paths outside its directory"),
+                (record.get("disallowed_tools") == [], "used a disallowed tool"),
+                (record.get("prompt_matches") is True, "was not given the prompt unchanged"),
+                (str(record.get("transcript", "")).startswith("<local>/"), "transcript path does not start <local>/"),
+            )
+            for ok, problem in checks:
+                if not ok:
+                    raise CheckFailed(f"labels: {at} {problem}")
+            complete, labelled = la.completeness(path(labels_rel(labeller, int(n), k)), ids)
+            if not complete:
+                raise CheckFailed(f"labels: {at} labels file does not label every case once ({labelled} of {len(ids)})")
+
+
+def check_label_timing() -> None:
+    """Every audit started strictly after the build commit, compared in UTC (AC-20).
+
+    `started_at` has minute resolution, so an attempt in the build commit's own minute fails:
+    it cannot be shown to have started after the set was fixed.
+    """
+    build_commit = resolve(SHA)
+    built = int(_git("log", "-1", "--format=%ct", build_commit).stdout.strip())
+    for (labeller, n), per in sorted(read_audits().items()):
+        for k, record in sorted(per.items()):
+            started = record.get("started_at")
+            at = f"labeller {labeller} chunk {n} attempt {k}"
+            if not started:
+                raise CheckFailed(f"timing: {at} has no started_at")
+            when = datetime.strptime(started, TS_FORMAT).replace(tzinfo=timezone.utc).timestamp()
+            if when <= built:
+                raise CheckFailed(
+                    f"timing: {at} started {started}, not after the build commit "
+                    f"({datetime.fromtimestamp(built, timezone.utc).strftime(TS_FORMAT)})"
+                )
+
+
 def report() -> tuple[str, str | None]:
     """(summary for stdout, warning for stderr or None). Never refuses: a moved judge only warns."""
     if not path(FREEZE).exists():
