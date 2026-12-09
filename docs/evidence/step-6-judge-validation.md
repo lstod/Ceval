@@ -4,7 +4,7 @@ An unvalidated judge is a number with no error bar. This is the error bar, and t
 producing it found three bugs, two of which were in the validation harness rather than the
 judge.
 
-    scripts/validate_judge.py --source runs/baseline/deep/sonnet-4-5/9001
+    scripts/validate_judge.py --source runs/baseline/deep/fanout/sonnet-4-5/9001
 
 ## The result
 
@@ -130,9 +130,10 @@ score. That redundancy is worth keeping.
 ## Reproducing
 
 ```bash
-scripts/validate_judge.py --source runs/baseline/deep/sonnet-4-5/9001
-scripts/validate_judge.py --report        # reprint without spending anything
+scripts/validate_judge.py --source runs/baseline/deep/fanout/sonnet-4-5/9001
+scripts/validate_judge.py --report --model sonnet-4-5   # reprint without spending anything
 ```
 
 Full per-pair output, including every judge reason, is in
-`rubric/validation/agreement.json`.
+`rubric/validation/agreement-sonnet-4-5.json`.
+Sonnet 4.5 is now retired; the Sonnet 5.5 re-measurement is in [`step-q4-model-swap.md`](step-q4-model-swap.md).
