@@ -708,3 +708,276 @@ def test_committed_heldout_schema(monkeypatch):
     rows = heldout.read_set()
     heldout.check_schema(rows)
     heldout.check_set(rows)
+
+
+# --- the blind kit -----------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def built_template(tmp_path_factory):
+    root = helpers.init_repo(tmp_path_factory.mktemp("built") / "repo")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(heldout, "ROOT", root)
+        helpers.in_sample(root)
+        heldout.freeze()
+        helpers.commit(root, "freeze", heldout.IN_SAMPLE, heldout.FREEZE)
+        helpers.add_sources(root)
+        heldout.mark(list(SEEDS))
+        helpers.commit(root, "runs", "runs")
+        heldout.dryrun()
+        helpers.commit(root, "dry run", heldout.DRYRUN)
+        heldout.build()
+    return root
+
+
+@pytest.fixture
+def built(built_template, tmp_path, monkeypatch):
+    import shutil
+
+    root = tmp_path / "repo"
+    shutil.copytree(built_template, root)
+    monkeypatch.setattr(heldout, "ROOT", root)
+    return root
+
+
+def _case(root: Path, blind_id: str) -> Path:
+    return root / heldout.BLIND / "cases" / f"{blind_id}.md"
+
+
+def _chunks(root: Path) -> dict:
+    return json.loads((root / heldout.BLIND / heldout.CHUNKS_FILE).read_text())
+
+
+def _write_chunks(root: Path, chunks: dict) -> None:
+    (root / heldout.BLIND / heldout.CHUNKS_FILE).write_text(json.dumps(chunks))
+
+
+def test_blind_cases(built):
+    rows = heldout.read_set()
+    cases = heldout.read_cases()
+    assert set(cases) == {r["blind_id"] for r in rows}
+    for row in rows:
+        text = cases[row["blind_id"]]
+        assert text.startswith(f"# Case {row['blind_id']}\n\n## Criterion: {row['criterion']}\n\n")
+        assert heldout.first_tell(text, rows) is None
+    chunks = _chunks(built)
+    assert list(chunks) == [str(n) for n in range(1, len(chunks) + 1)]
+    assert all(len(ids) <= heldout.CHUNK_MAX_CASES for ids in chunks.values())
+    assert heldout.check_blind() is None
+
+
+def test_blind_build_record_matches_the_kit(built):
+    record = json.loads((built / heldout.BUILD).read_text())
+    assert record["kit_sha256"] == heldout.kit_sha()
+    cases = heldout.read_cases()
+    assert record["chunks"]["chars"] == {n: sum(len(cases[i]) for i in ids) for n, ids in _chunks(built).items()}
+
+
+@pytest.mark.parametrize("tell", ["pair_id", "natural", "injected_defect", "source_run", "copy", "mutation",
+                                  "Mutated", "INJECT", "HeldOut"])
+def test_blind_cases_refuse_each_tell(built, tell):
+    rows = heldout.read_set()
+    copy = next(r for r in rows if r["mutation"])
+    text = {"pair_id": rows[5]["pair_id"], "source_run": rows[0]["source_run"], "copy": copy["run"],
+            "mutation": copy["mutation"]}.get(tell, tell)
+    victim = _case(built, rows[3]["blind_id"])
+    victim.write_text(victim.read_text() + f"\n{text}\n")
+    with pytest.raises(heldout.CheckFailed, match=f"blind: case {rows[3]['blind_id']} contains"):
+        heldout.check_blind()
+
+
+def test_blind_cases_refuse_evidence_that_is_not_the_runs(built):
+    rows = heldout.read_set()
+    victim = _case(built, rows[0]["blind_id"])
+    victim.write_text(victim.read_text() + "one more line\n")
+    with pytest.raises(heldout.CheckFailed, match="verbatim"):
+        heldout.check_blind()
+
+
+def test_blind_cases_refuse_a_broken_template(built):
+    rows = heldout.read_set()
+    victim = _case(built, rows[0]["blind_id"])
+    victim.write_text(victim.read_text().replace("## Evidence", "## Evidence for you", 1))
+    with pytest.raises(heldout.CheckFailed, match="does not follow the template"):
+        heldout.check_blind()
+
+
+def test_blind_cases_refuse_a_missing_or_extra_case_file(built):
+    rows = heldout.read_set()
+    extra = _case(built, "c-00000000")
+    extra.write_text("# Case c-00000000\n")
+    with pytest.raises(heldout.CheckFailed, match="one per pair"):
+        heldout.check_blind()
+    extra.unlink()
+    _case(built, rows[0]["blind_id"]).unlink()
+    with pytest.raises(heldout.CheckFailed, match="one per pair"):
+        heldout.check_blind()
+
+
+def test_blind_chunks_refuse_two_cases_of_one_group(built):
+    rows = heldout.read_set()
+    chunks = _chunks(built)
+    a, b = next((x, y) for x in rows for y in rows
+                if x["pair_id"] < y["pair_id"] and (x["source_run"], x["batch"]) == (y["source_run"], y["batch"]))
+    chunks[str(b["chunk"])].remove(b["blind_id"])
+    chunks[str(a["chunk"])].append(b["blind_id"])
+    _write_chunks(built, chunks)
+    with pytest.raises(heldout.CheckFailed, match="two cases of one run and batch"):
+        heldout.check_blind()
+
+
+def test_blind_chunks_refuse_a_control_beside_its_source_pair(built):
+    rows = heldout.read_set()
+    by_pair = {r["pair_id"]: r for r in rows}
+    control = next(r for r in rows if r["origin"] == "injected_control")
+    partner = by_pair[control["control_source_pair"]]
+    assert partner["chunk"] != control["chunk"]
+    chunks = _chunks(built)
+    chunks[str(control["chunk"])].remove(control["blind_id"])
+    chunks[str(partner["chunk"])].append(control["blind_id"])
+    _write_chunks(built, chunks)
+    with pytest.raises(heldout.CheckFailed, match=f"blind: chunk {partner['chunk']}"):
+        heldout.check_blind()
+
+
+def test_blind_chunks_refuse_more_than_12_cases(built):
+    chunks = _chunks(built)
+    merged = {"1": chunks["1"] + chunks["2"], **{str(n - 1): ids for n, ids in
+                                                    ((int(k), v) for k, v in chunks.items()) if n > 2}}
+    _write_chunks(built, merged)
+    with pytest.raises(heldout.CheckFailed, match="blind: chunk 1 has .* cases, more than 12"):
+        heldout.check_blind()
+
+
+def test_blind_chunks_refuse_too_many_characters(built, monkeypatch):
+    monkeypatch.setattr(heldout, "CHUNK_MAX_CHARS", 1000)
+    with pytest.raises(heldout.CheckFailed, match="characters, more than 1000"):
+        heldout.check_blind()
+
+
+def test_blind_chunks_refuse_a_case_listed_twice_or_not_at_all(built):
+    chunks = _chunks(built)
+    dropped = chunks["1"].pop()
+    _write_chunks(built, chunks)
+    with pytest.raises(heldout.CheckFailed, match="every case exactly once"):
+        heldout.check_blind()
+    chunks["1"] += [dropped, dropped]
+    _write_chunks(built, chunks)
+    with pytest.raises(heldout.CheckFailed, match="every case exactly once"):
+        heldout.check_blind()
+
+
+def test_blind_chunks_refuse_keys_that_are_not_one_to_n(built):
+    chunks = _chunks(built)
+    chunks["9"] = chunks.pop("1")
+    _write_chunks(built, chunks)
+    with pytest.raises(heldout.CheckFailed, match="keys are not"):
+        heldout.check_blind()
+
+
+def test_blind_chunks_refuse_a_row_in_another_chunk(built):
+    rows = heldout.read_set()
+    rows[0]["chunk"] = rows[0]["chunk"] % len(_chunks(built)) + 1
+    (built / heldout.SET).write_text("".join(json.dumps(r) + "\n" for r in rows))
+    with pytest.raises(heldout.CheckFailed, match="but its row says"):
+        heldout.check_blind()
+
+
+@pytest.mark.parametrize("name", [heldout.GUIDE, heldout.PROMPT, "case", "new case"])
+def test_kit_sha_refuses_a_changed_kit_file(built, name):
+    assert heldout.check_kit_sha() is None
+    rows = heldout.read_set()
+    target = {"case": _case(built, rows[0]["blind_id"]), "new case": _case(built, "c-00000000")}.get(
+        name, built / heldout.BLIND / name)
+    target.write_text((target.read_text() if target.exists() else "") + " ")
+    expected = name if name in (heldout.GUIDE, heldout.PROMPT) else "cases_manifest"
+    with pytest.raises(heldout.CheckFailed, match=f"kit sha: {expected} differs"):
+        heldout.check_kit_sha()
+
+
+def test_kit_sha_refuses_a_record_without_it(built):
+    record = json.loads((built / heldout.BUILD).read_text())
+    del record["kit_sha256"]
+    (built / heldout.BUILD).write_text(json.dumps(record))
+    with pytest.raises(heldout.CheckFailed, match="kit sha"):
+        heldout.check_kit_sha()
+
+
+def _sentences(text: str) -> list[str]:
+    import re
+
+    return [s for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
+
+
+def test_guide_holds_every_non_tool_sentence_of_the_judge_prompt(built):
+    from rubric.judge import JUDGE_SYSTEM
+
+    guide = (built / heldout.BLIND / heldout.GUIDE).read_text()
+    assert guide == heldout.labelling_guide()
+    kept = [s for s in _sentences(JUDGE_SYSTEM) if "score" not in s and "tool" not in s]
+    assert len(kept) > 10
+    for sentence in kept:
+        assert sentence in guide, sentence
+
+
+def test_guide_rewrites_rule_3_for_labels(built):
+    guide = (built / heldout.BLIND / heldout.GUIDE).read_text()
+    assert "Put the deciding quotation in `note`" in guide
+    assert guide.count("3. Quote.") == 1
+
+
+def test_guide_holds_every_criterion_with_its_text(built):
+    from rubric.judge import BATCHES
+
+    guide = (built / heldout.BLIND / heldout.GUIDE).read_text()
+    criteria = [(c, t) for _, batch in BATCHES for c, t in batch]
+    assert len(criteria) == 12
+    for criterion, text in criteria:
+        assert f"**{criterion}**\n\n{text}\n" in guide
+
+
+def test_guide_has_only_the_procedure_headings_and_no_tells(built):
+    import re
+
+    guide = (built / heldout.BLIND / heldout.GUIDE).read_text()
+    assert re.findall(r"^#+ .*$", guide, re.M) == [
+        "# Labelling guide", "## 1. The grader's rules", "## 2. The criteria", "## 3. Procedure",
+    ]
+    for s in ("A  burn_pct", "person_concentration_pct > 70", "heldout.jsonl"):
+        assert s not in guide
+    for word in ("mutat", "inject", "heldout"):
+        assert word not in guide.lower()
+    for m in hm.HELDOUT_MUTATIONS:
+        assert m.name not in guide
+    for line in ("- Each case is one criterion and the evidence for it.",
+                 "- Decide `passed` true or false for that criterion only, from that evidence only.",
+                 "- Use no outside knowledge of the process."):
+        assert line in guide
+
+
+def test_guide_check_refuses_a_tell():
+    rows = []
+    with pytest.raises(heldout.CheckFailed, match="labelling_guide.md contains 'mutat'"):
+        heldout._check_kit(rows, {}, {}, heldout.labelling_guide() + "a mutated case\n", heldout.LABELLER_PROMPT)
+
+
+def test_prompt_holds_only_the_dir_placeholder_and_the_format_bullets(built):
+    import re
+
+    prompt = (built / heldout.BLIND / heldout.PROMPT).read_text()
+    assert prompt == heldout.LABELLER_PROMPT
+    assert set(re.findall(r"\{[^}]*\}", prompt)) == {"{DIR}"}
+    for s in ("{DIR}/labelling_guide.md, then {DIR}/INDEX.md, then {DIR}/cases/<id>.md", "in that order",
+              "on its own", "After each case, rewrite {DIR}/labels.jsonl with every label so far",
+              "Use only the Read and Write tools, and only on paths inside {DIR}", "Read nothing else",
+              "do not ask questions", "reply with the number of cases labelled"):
+        assert s in prompt
+    assert "/" + "Users/" not in prompt
+    assert not re.search(r"(?<![\w}.])/[\w.]", prompt)
+
+
+@pytest.mark.parametrize("bad", ["", " see /etc/hosts too"])
+def test_prompt_check_refuses_no_placeholder_or_an_absolute_path(bad):
+    prompt = heldout.LABELLER_PROMPT + bad if bad else heldout.LABELLER_PROMPT.replace("{DIR}", "here")
+    with pytest.raises(heldout.CheckFailed, match="no absolute path"):
+        heldout._check_kit([], {}, {}, heldout.labelling_guide(), prompt)

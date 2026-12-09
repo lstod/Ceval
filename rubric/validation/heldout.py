@@ -24,6 +24,8 @@ from __future__ import annotations
 import hashlib
 import inspect
 import json
+import random
+import re
 import subprocess
 import sys
 import types
@@ -431,6 +433,7 @@ def pool(sources: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, str]]
                     "criterion": criterion, "batch": batch, "mutation": None,
                     "condition_absent": condition_absent(files, criterion), "why": "natural pair",
                     "chars": len(render_case(PLACEHOLDER_ID, criterion, evidence[batch])),
+                    "evidence": evidence[batch],
                 })
 
             for m in hm.HELDOUT_MUTATIONS:
@@ -450,6 +453,7 @@ def pool(sources: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, str]]
                     "criterion": m.criterion, "batch": m.batch, "mutation": m.name,
                     "condition_absent": condition_absent(hm.load(target), m.criterion), "why": m.why,
                     "chars": len(render_case(PLACEHOLDER_ID, m.criterion, mutated)),
+                    "evidence": mutated,
                 })
     return candidates, not_applicable
 
@@ -684,8 +688,6 @@ def read_chunks() -> dict[str, list[str]]:
 
 def check_schema(rows: list[dict[str, Any]], *, check_paths: bool = True) -> None:
     """Every row has exactly the Format's fields with allowed values (AC-12)."""
-    import re
-
     from rubric.validation import heldout_mutations as hm
     from rubric.validation import mutations
 
@@ -854,6 +856,187 @@ def dryrun() -> dict[str, Any]:
     return {**{k: record[k] for k in ("seeds", "pool", "floors", "seed_9018")}, "planned": planned}
 
 
+# --- the blind kit ----------------------------------------------------------------------------
+
+GUIDE = "labelling_guide.md"
+PROMPT = "labeller_prompt.md"
+CHUNKS_FILE = "chunks.json"
+RULE_3 = "3. Quote."
+RULE_3_FOR_LABELS = "3. Quote. Put the deciding quotation in `note`, the quotation field of these labels."
+# Words that would tell a labeller how a case was made. Matched without regard to case.
+TELLS = ("mutat", "inject", "heldout")
+# Strings from the rubric's notes that a guide made of the judge's own words never contains.
+GUIDE_FORBIDDEN = ("A  burn_pct", "person_concentration_pct > 70", "heldout.jsonl")
+
+LABELLER_PROMPT = """\
+Read {DIR}/labelling_guide.md, then {DIR}/INDEX.md, then {DIR}/cases/<id>.md for each id in {DIR}/INDEX.md, in that order.
+
+- Label each case on its own, against its criterion and its evidence only.
+- After each case, rewrite {DIR}/labels.jsonl with every label so far, one line per case as the guide shows.
+- Use only the Read and Write tools, and only on paths inside {DIR}.
+- Read nothing else, and do not ask questions.
+- When every case in {DIR}/INDEX.md is labelled, reply with the number of cases labelled.
+"""
+
+
+def grader_rules() -> str:
+    """`JUDGE_SYSTEM` verbatim, less any sentence about the `score` tool, with rule 3 for labels."""
+    from rubric.judge import JUDGE_SYSTEM
+
+    parts = re.split(r"((?<=[.!?])\s+)", JUDGE_SYSTEM)
+    kept: list[str] = []
+    for i in range(0, len(parts), 2):
+        if re.search(r"\bscore\b", parts[i]):
+            continue
+        kept.append(parts[i] + (parts[i + 1] if i + 1 < len(parts) else ""))
+    text = "".join(kept)
+    if text.count(RULE_3) != 1:
+        raise CheckFailed(f"JUDGE_SYSTEM has no single {RULE_3!r} to rewrite for labellers")
+    return text.replace(RULE_3, RULE_3_FOR_LABELS)
+
+
+def labelling_guide() -> str:
+    from rubric.judge import BATCHES
+
+    lines = ["# Labelling guide", "", "## 1. The grader's rules", "", grader_rules(), "", "## 2. The criteria", ""]
+    for _, batch in BATCHES:
+        for criterion, text in batch:
+            lines += [f"**{criterion}**", "", text, ""]
+    lines += [
+        "## 3. Procedure",
+        "",
+        "- Each case is one criterion and the evidence for it.",
+        "- Decide `passed` true or false for that criterion only, from that evidence only.",
+        "- Use no outside knowledge of the process.",
+        '- Write one line per case: `{"id": "<case id>", "passed": true, "note": "<the deciding quotation>"}`, '
+        "with `passed` false when the criterion is not met.",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _tells(rows: list[dict[str, Any]]) -> set[str]:
+    """Every string AC-15 keeps out of a case file, matched exactly."""
+    from rubric.validation import heldout_mutations as hm
+
+    out = set(CONSTRUCT) | {m.name for m in hm.HELDOUT_MUTATIONS}
+    for r in rows:
+        out |= {r["pair_id"], r["run"], r["source_run"]}
+    return out
+
+
+def first_tell(text: str, rows: list[dict[str, Any]]) -> str | None:
+    low = text.lower()
+    for word in TELLS:
+        if word in low:
+            return word
+    for s in sorted(_tells(rows)):
+        if s in text:
+            return s
+    return None
+
+
+def _check_kit(rows: list[dict[str, Any]], chunks: dict[str, list[str]], cases: dict[str, str],
+               guide: str, prompt: str) -> None:
+    """AC-15 and AC-16 over a kit held in memory, so `build` checks before it writes."""
+    ids = {r["blind_id"] for r in rows}
+    if set(cases) != ids:
+        raise CheckFailed("blind: the case files are not one per pair of the set")
+    by_id = {r["blind_id"]: r for r in rows}
+    by_pair = {r["pair_id"]: r for r in rows}
+    for blind_id, text in sorted(cases.items()):
+        row = by_id[blind_id]
+        head = f"# Case {blind_id}\n\n## Criterion: {row['criterion']}\n\n{_criterion_text()[row['criterion']]}\n\n## Evidence\n\n"
+        if not text.startswith(head):
+            raise CheckFailed(f"blind: case {blind_id} does not follow the template")
+        tell = first_tell(text, rows)
+        if tell is not None:
+            raise CheckFailed(f"blind: case {blind_id} contains {tell!r}")
+
+    if list(chunks) != [str(n) for n in range(1, len(chunks) + 1)]:
+        raise CheckFailed(f"blind: {CHUNKS_FILE} keys are not 1..{len(chunks)}")
+    listed = [i for ch in chunks.values() for i in ch]
+    if sorted(listed) != sorted(ids) or len(listed) != len(set(listed)):
+        raise CheckFailed(f"blind: {CHUNKS_FILE} does not list every case exactly once")
+    for n, members in chunks.items():
+        if len(members) > CHUNK_MAX_CASES:
+            raise CheckFailed(f"blind: chunk {n} has {len(members)} cases, more than {CHUNK_MAX_CASES}")
+        chars = sum(len(cases[i]) for i in members)
+        if chars > CHUNK_MAX_CHARS:
+            raise CheckFailed(f"blind: chunk {n} has {chars} characters, more than {CHUNK_MAX_CHARS}")
+        groups = [(by_id[i]["source_run"], by_id[i]["batch"]) for i in members]
+        if len(groups) != len(set(groups)):
+            raise CheckFailed(f"blind: chunk {n} holds two cases of one run and batch")
+        for i in members:
+            row = by_id[i]
+            if row["chunk"] != int(n):
+                raise CheckFailed(f"blind: {row['pair_id']} is in chunk {n} but its row says {row['chunk']}")
+            partner = by_pair.get(row["control_source_pair"] or "")
+            if partner is not None and partner["blind_id"] in members:
+                raise CheckFailed(f"blind: control {row['pair_id']} shares chunk {n} with its source pair")
+
+    from rubric.validation import heldout_mutations as hm
+
+    exact = GUIDE_FORBIDDEN + tuple(sorted(m.name for m in hm.HELDOUT_MUTATIONS))
+    for name, text in ((GUIDE, guide), (PROMPT, prompt)):
+        found = [w for w in TELLS if w in text.lower()] + [s for s in exact if s in text]
+        if found:
+            raise CheckFailed(f"blind: {name} contains {found[0]!r}")
+    # `{DIR}/...` is the one path the prompt may hold; any other `/` that starts a word is absolute.
+    if "{DIR}" not in prompt or re.search(r"(?<![\w}.])/[\w.]", prompt):
+        raise CheckFailed(f"blind: {PROMPT} must hold {{DIR}} and no absolute path")
+
+
+def read_cases() -> dict[str, str]:
+    return {p.stem: p.read_text() for p in sorted((path(BLIND) / "cases").glob("*.md"))}
+
+
+def check_blind() -> None:
+    """AC-15 and AC-16 over the committed kit, with each case's evidence recomputed from its run.
+
+    Returns None; raises CheckFailed naming the first violation.
+    """
+    from rubric.deterministic import Run
+    from rubric.judge import evidence_for
+
+    for name in (GUIDE, PROMPT, CHUNKS_FILE):
+        if not (path(BLIND) / name).exists():
+            raise CheckFailed(f"blind: {BLIND}/{name} does not exist")
+    rows = read_set()
+    cases = read_cases()
+    _check_kit(rows, read_chunks(), cases, (path(BLIND) / GUIDE).read_text(), (path(BLIND) / PROMPT).read_text())
+    evidence: dict[tuple[str, str], str] = {}
+    for row in rows:
+        key = (row["run"], row["batch"])
+        if key not in evidence:
+            evidence[key] = evidence_for(Run(path(row["run"])), row["batch"])
+        if cases[row["blind_id"]] != render_case(row["blind_id"], row["criterion"], evidence[key]):
+            raise CheckFailed(f"blind: case {row['blind_id']} is not its criterion and its run's evidence verbatim")
+
+
+def kit_sha() -> dict[str, str]:
+    """The guide's and the prompt's sha256, and one over `cases/*.md` sorted by name."""
+    blind = path(BLIND)
+    manifest = "".join(
+        f"{sha256_bytes(p.read_bytes())}  cases/{p.name}\n" for p in sorted((blind / "cases").glob("*.md"))
+    )
+    return {
+        GUIDE: sha256_bytes((blind / GUIDE).read_bytes()),
+        PROMPT: sha256_bytes((blind / PROMPT).read_bytes()),
+        "cases_manifest": sha256_bytes(manifest.encode("utf-8")),
+    }
+
+
+def check_kit_sha() -> None:
+    """The committed kit against `heldout-build.json`'s `kit_sha256`. Returns None or raises."""
+    if not path(BUILD).exists():
+        raise CheckFailed(f"kit sha: {BUILD} does not exist")
+    recorded = json.loads(path(BUILD).read_text()).get("kit_sha256") or {}
+    current = kit_sha()
+    for name in (GUIDE, PROMPT, "cases_manifest"):
+        if recorded.get(name) != current[name]:
+            raise CheckFailed(f"kit sha: {name} differs from {BUILD}")
+
+
 def _blind_ids(keys: list[str]) -> dict[str, str]:
     """`c-` + 8 hex of an HMAC under a key that is never stored, so no id can be traced back."""
     import hmac
@@ -898,6 +1081,15 @@ def build() -> dict[str, Any]:
     blind = _blind_ids([c["key"] for c in selected])
     rows = to_rows(selected, chunks, blind.__getitem__)
     check_set(rows, len(chunks), check_paths=False)
+    cases = {blind[c["key"]]: render_case(blind[c["key"]], c["criterion"], c["evidence"]) for c in selected}
+    shuffle = random.SystemRandom().shuffle
+    chunk_ids: dict[str, list[str]] = {}
+    for n, ch in enumerate(chunks, start=1):
+        members = [blind[c["key"]] for c in ch]
+        shuffle(members)
+        chunk_ids[str(n)] = members
+    guide = labelling_guide()
+    _check_kit(rows, chunk_ids, cases, guide, LABELLER_PROMPT)
 
     for c in selected:
         if c["mutation"]:
@@ -905,7 +1097,15 @@ def build() -> dict[str, Any]:
     data = "".join(json.dumps(row) + "\n" for row in rows).encode("utf-8")
     path(SET).write_bytes(data)
     path(SHA).write_text(f"{sha256_bytes(data)}  {SET}\n")
-    check_set(rows, len(chunks))
+    kit = path(BLIND)
+    (kit / "cases").mkdir(parents=True)
+    (kit / GUIDE).write_text(guide)
+    (kit / PROMPT).write_text(LABELLER_PROMPT)
+    for blind_id, text in cases.items():
+        (kit / "cases" / f"{blind_id}.md").write_text(text)
+    (kit / CHUNKS_FILE).write_text(json.dumps(chunk_ids, indent=2) + "\n")
+    check_set(rows)
+    check_blind()
 
     record = {
         "judge_sha": frozen()["judge_sha"],
@@ -933,8 +1133,9 @@ def build() -> dict[str, Any]:
             "count": len(chunks),
             "max_cases": CHUNK_MAX_CASES,
             "max_chars": CHUNK_MAX_CHARS,
-            "chars": {str(n): sum(c["chars"] for c in ch) for n, ch in enumerate(chunks, start=1)},
+            "chars": {n: sum(len(cases[i]) for i in ids) for n, ids in chunk_ids.items()},
         },
+        "kit_sha256": kit_sha(),
     }
     path(BUILD).write_text(json.dumps(record, indent=2) + "\n")
     return {"pairs": len(rows), "by_origin": record["selected"]["by_origin"], "chunks": len(chunks),
