@@ -2827,16 +2827,20 @@ def _costs(result: dict[str, Any]) -> list[tuple[str, float]]:
             ("labellers (estimate)", c["labellers"]["estimated_usd_lower_bound"])]
 
 
-def _check_conditionals(result: dict[str, Any], whole: str, scope: str, rel: str, check: str) -> None:
-    """Each conditional sentence is in `scope` when the JSON calls for it, and nowhere in `whole` otherwise."""
+def _check_conditionals(result: dict[str, Any], whole: str, scope: str, rel: str, check: str,
+                        crashes: bool = True) -> None:
+    """Each conditional sentence is in `scope` when the JSON calls for it, and nowhere in `whole` otherwise.
+    Without `crashes`, the crash caveat is left to the ordered check of both agreement files."""
     floor = result["consensus"]["class_floor_met"]
     crashed = bool(result.get("judge_crashes", {}).get("crashed"))
     caveat = next((c for c in result["caveats"] if c.startswith(CRASH_CAVEAT)), None)
     if crashed and caveat is None:
         raise CheckFailed(f"{check}: {AGREEMENT} records crashes but has no {CRASH_CAVEAT!r} caveat")
-    for sentence, wanted in ((FLOOR_NOT_MET, not (floor["pass"] and floor["fail"])),
-                             (AGREEMENT_LOW, bool(result["labellers"]["agreement_low"])),
-                             (caveat if crashed else CRASH_CAVEAT, crashed)):
+    sentences = [(FLOOR_NOT_MET, not (floor["pass"] and floor["fail"])),
+                 (AGREEMENT_LOW, bool(result["labellers"]["agreement_low"]))]
+    if crashes:
+        sentences.append((caveat if crashed else CRASH_CAVEAT, crashed))
+    for sentence, wanted in sentences:
         if wanted and sentence not in scope:
             raise CheckFailed(f"{check}: {rel} lacks {sentence!r}, which {AGREEMENT} calls for")
         if not wanted and sentence in whole:
@@ -2844,7 +2848,8 @@ def _check_conditionals(result: dict[str, Any], whole: str, scope: str, rel: str
 
 
 def check_readme() -> None:
-    """AC-24 over README.md and rubric/rubric.md. Returns None; raises CheckFailed on the first violation."""
+    """AC-24 over README.md and rubric/rubric.md. Returns None; raises CheckFailed on the first violation.
+    Once the second freeze exists, the four-row rule of `check_readme_second()` replaces the three-row one."""
     result = _read_json(AGREEMENT, "readme")
     readme = _read_text(README, "readme")
     section = _section(readme, VALIDATION_HEADING)
@@ -2853,9 +2858,13 @@ def check_readme() -> None:
     for phrase in README_PHRASES:
         if phrase not in section:
             raise CheckFailed(f"readme: the judge-validation section lacks {phrase!r}")
-    _check_conditionals(result, readme, section, README, "readme")
+    second = path(FREEZE_2).exists()
+    _check_conditionals(result, readme, section, README, "readme", crashes=not second)
     if FUTURE_HEADING in readme.splitlines():
         raise CheckFailed(f"readme: {README} still has {FUTURE_HEADING!r}")
+    if second:
+        check_readme_second(result, readme, section)
+        return
 
     row = heldout_row(result)
     rows = _table_rows(section)
@@ -2874,6 +2883,171 @@ def check_readme() -> None:
     for name, usd in _costs(result):
         if "%.2f" % usd not in cost:
             raise CheckFailed(f"readme: the cost section lacks the {name} cost {'%.2f' % usd}")
+
+
+PRE_FIX_NOTE = "The in-sample rows and the first out-of-sample row ran on `rubric/judge.py` before the parse fix."
+FOURTH_ROW = "The fourth row is the same 32 pairs, re-scored once"
+README_EVIDENCE_LINK = "(docs/evidence/step-6-judge-heldout.md)"
+RUBRIC_POINTER = "The fourth row is the same 32 pairs, re-scored once after a parse fix; see"
+RUBRIC_POINTER_LINK = "(../docs/evidence/step-6-judge-heldout.md)"
+README_STALE_END = "judge cannot read, so the call's one pair counts as a judge error."
+README_QUALIFIER = "(The judge as frozen at {first12}; see the fourth row.)"
+RESCORE_COST_ROW = "| held-out judge, re-score (judge sha {new12})"
+
+
+def _flat(text: str) -> str:
+    """`text` with every run of whitespace one space, so a sentence wrapped over lines still matches."""
+    return " ".join(text.split())
+
+
+def _paragraph(lines: list[str], i: int) -> tuple[int, int]:
+    """(first, last) line index of the paragraph holding line `i`: the run of non-blank lines around it."""
+    first, last = i, i
+    while first > 0 and lines[first - 1].strip():
+        first -= 1
+    while last + 1 < len(lines) and lines[last + 1].strip():
+        last += 1
+    return first, last
+
+
+def _own_paragraph(lines: list[str], i: int) -> bool:
+    return _paragraph(lines, i) == (i, i)
+
+
+def _kept_lines(rel: str, base: str, now: str, check: str) -> None:
+    """Every line of `rel` at `base` is still there, unchanged and in order: the branch only adds lines."""
+    then = _committed_text(base, rel, check).splitlines()
+    lines, j = now.splitlines(), 0
+    for n, line in enumerate(then, start=1):
+        while j < len(lines) and lines[j] != line:
+            j += 1
+        if j == len(lines):
+            raise CheckFailed(f"{check}: {rel} line {n} at {base[:12]} is edited or gone: {line!r}")
+        j += 1
+
+
+def _qualified(rel: str, now: str, block: list[str], qualifier: str, check: str) -> None:
+    """The lines `block` stand unchanged and consecutive in `now`, and the next line is `qualifier`."""
+    lines = now.splitlines()
+    for i in range(len(lines) - len(block) + 1):
+        if lines[i:i + len(block)] == block:
+            if i + len(block) < len(lines) and lines[i + len(block)] == qualifier:
+                return
+            raise CheckFailed(f"{check}: {rel} has the passage ending {block[-1]!r} without {qualifier!r} "
+                              f"as the next line")
+    raise CheckFailed(f"{check}: {rel} no longer has the passage ending {block[-1]!r} unchanged")
+
+
+def _first_paragraph(rel: str, test, check: str, through: bool = False) -> list[str]:
+    """The paragraph of `rel` at FIRST_MERGE holding the first line `test` accepts; with `through`,
+    only up to that line."""
+    then = _committed_text(FIRST_MERGE, rel, check).splitlines()
+    i = next((n for n, line in enumerate(then) if test(line)), None)
+    if i is None:
+        raise CheckFailed(f"{check}: {rel} at FIRST_MERGE {FIRST_MERGE[:12]} has no paragraph to qualify")
+    first, last = _paragraph(then, i)
+    return then[first:(i if through else last) + 1]
+
+
+def _usd_in(usd: str, line: str) -> bool:
+    """Whether `line` holds the amount `$<usd>` as a whole figure."""
+    return re.search(rf"\${re.escape(usd)}(?![0-9])", line) is not None
+
+
+def _rows_above(lines: list[str], i: int) -> list[str]:
+    """The table lines above line `i`, from the table's header down."""
+    first = i
+    while first > 0 and lines[first - 1].startswith("|"):
+        first -= 1
+    return lines[first:i]
+
+
+def _crash_lines(results: list[dict[str, Any]]) -> list[str]:
+    """The `judge crashed on` caveats the agreement files call for, one per file, in file order."""
+    out = []
+    for r in results:
+        if r.get("judge_crashes", {}).get("crashed"):
+            out.append(next(c for c in r["caveats"] if c.startswith(CRASH_CAVEAT)))
+    return out
+
+
+def check_readme_second(result: dict[str, Any], readme: str, section: str) -> None:
+    """The README and rubric.md once the second figure exists: four rows, the first three as merged
+    with the first figure; the fourth-row paragraph with the second agreement's caveats; one crash
+    line per agreement file that calls for one; the re-score cost row; the pre-fix note; the dated
+    qualifier; and in rubric.md the two out-of-sample rows together, the pointer and the note."""
+    record = frozen(SECOND)
+    second = _read_json(AGREEMENT_2, "readme")
+    new12, first12 = second["judge"]["sha"][:12], result["judge"]["sha"][:12]
+    row3, row4 = heldout_row(result), heldout_row(second, SECOND_STATUS)
+    lines = readme.splitlines()
+
+    rows = _table_rows(section)
+    if len(rows) != 4:
+        raise CheckFailed(f"readme: the validation table has {len(rows)} rows, not 4")
+    then = _table_rows(_section(_committed_text(FIRST_MERGE, README, "readme"), VALIDATION_HEADING) or "")
+    if rows[:3] != then[:3] or len(then) != 3:
+        raise CheckFailed(f"readme: the validation table's first three rows are not as merged in FIRST_MERGE "
+                          f"{FIRST_MERGE[:12]}")
+    if rows[2] != row3:
+        raise CheckFailed(f"readme: the third validation table row does not equal {AGREEMENT}: {row3}")
+    if rows[3] != row4:
+        raise CheckFailed(f"readme: the fourth validation table row does not equal {AGREEMENT_2}: {row4}")
+
+    starts = [i for i, line in enumerate(lines) if line.startswith(FOURTH_ROW)]
+    if len(starts) != 1:
+        raise CheckFailed(f"readme: {README} has {len(starts)} paragraphs starting {FOURTH_ROW!r}, not 1")
+    first, last = _paragraph(lines, starts[0])
+    paragraph = _flat("\n".join(lines[first:last + 1]))
+    for sentence in rescore_caveats(second["rescore"], second["judge"]["sha"]):
+        if _flat(sentence) not in paragraph:
+            raise CheckFailed(f"readme: the fourth-row paragraph lacks {sentence!r}")
+    if README_EVIDENCE_LINK not in paragraph:
+        raise CheckFailed(f"readme: the fourth-row paragraph lacks the link {README_EVIDENCE_LINK}")
+
+    wanted = _crash_lines([result, second])
+    found = [line for line in lines if line.startswith(CRASH_CAVEAT)]
+    if found != wanted:
+        raise CheckFailed(f"readme: the {CRASH_CAVEAT!r} lines are {len(found)}, not the {len(wanted)} the "
+                          f"agreement files call for, in order and verbatim")
+
+    cost = _section(readme, COST_HEADING) or ""
+    usd = "%.2f" % second["cost"]["judge_usd"]
+    prefix = RESCORE_COST_ROW.format(new12=new12)
+    if not any(line.startswith(prefix) and _usd_in(usd, line) for line in cost.splitlines()):
+        raise CheckFailed(f"readme: the cost section has no row starting {prefix!r} with ${usd}")
+
+    notes = [i for i, line in enumerate(lines) if line == PRE_FIX_NOTE]
+    if len(notes) != 1:
+        raise CheckFailed(f"readme: {README} has the pre-fix note {len(notes)} times, not once")
+    after = max([lines.index(rows[3])] + [i for i, line in enumerate(lines) if line.startswith(CRASH_CAVEAT)])
+    if notes[0] < after or not _own_paragraph(lines, notes[0]):
+        raise CheckFailed(f"readme: the pre-fix note is not its own paragraph below the table and its "
+                          f"{CRASH_CAVEAT!r} lines")
+
+    block = _first_paragraph(README, lambda line: line.endswith(README_STALE_END), "readme", through=True)
+    _qualified(README, readme, block, README_QUALIFIER.format(first12=first12), "readme")
+    _kept_lines(README, record["branch_base"], readme, "readme")
+
+    rubric = _read_text(RUBRIC_MD, "readme")
+    r_lines = rubric.splitlines()
+    pairs = [i for i in range(len(r_lines) - 1) if r_lines[i] == row3 and r_lines[i + 1] == row4]
+    if len(pairs) != 1:
+        raise CheckFailed(f"readme: {RUBRIC_MD} does not have the two out-of-sample rows as consecutive lines")
+    then = _committed_text(FIRST_MERGE, RUBRIC_MD, "readme").splitlines()
+    if row3 not in then or _rows_above(r_lines, pairs[0]) != _rows_above(then, then.index(row3)):
+        raise CheckFailed(f"readme: {RUBRIC_MD} has changed above its out-of-sample rows since FIRST_MERGE "
+                          f"{FIRST_MERGE[:12]}")
+    pointers = [line for line in r_lines if line.startswith(RUBRIC_POINTER)]
+    if len(pointers) != 1:
+        raise CheckFailed(f"readme: {RUBRIC_MD} has {len(pointers)} lines starting {RUBRIC_POINTER!r}, not 1")
+    if RUBRIC_POINTER_LINK not in pointers[0]:
+        raise CheckFailed(f"readme: the {RUBRIC_MD} pointer does not link {RUBRIC_POINTER_LINK}")
+    if not _own_paragraph(r_lines, r_lines.index(pointers[0])):
+        raise CheckFailed(f"readme: the {RUBRIC_MD} pointer is not its own paragraph")
+    if r_lines.count(PRE_FIX_NOTE) != 1:
+        raise CheckFailed(f"readme: {RUBRIC_MD} has the pre-fix note {r_lines.count(PRE_FIX_NOTE)} times, not once")
+    _kept_lines(RUBRIC_MD, record["branch_base"], rubric, "readme")
 
 
 def check_evidence() -> None:

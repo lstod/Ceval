@@ -916,14 +916,60 @@ def _insert_after(text: str, anchor: str, *new: str) -> str:
     return "\n".join(lines[:i] + list(new) + lines[i:])
 
 
+def _insert_before(text: str, anchor: str, *new: str) -> str:
+    lines = text.split("\n")
+    i = lines.index(anchor)
+    return "\n".join(lines[:i] + list(new) + lines[i:])
+
+
+# The README paragraph the parse fix makes stale, as merged with the first figure.
+STALE_README = ("Its one crashed call sent the `score` tool's `verdicts` as a JSON string, which the",
+                heldout.README_STALE_END)
+FULL_ACCOUNT = "Full account: [`docs/evidence/step-6-judge-heldout.md`](docs/evidence/step-6-judge-heldout.md)."
+
+
+def first_docs(root: Path) -> None:
+    """Add to the first docs, on `judge-heldout`, the passages the second freeze's checks qualify."""
+    readme = (root / heldout.README).read_text()
+    (root / heldout.README).write_text(_insert_before(readme, "### The control run", *STALE_README, FULL_ACCOUNT, ""))
+    helpers.commit(root, "first docs, as merged", heldout.README)
+
+
+def _last_line(text: str, start: str) -> str:
+    """The last line of the paragraph whose first line starts with `start`."""
+    lines = text.split("\n")
+    i = next(n for n, line in enumerate(lines) if line.startswith(start))
+    while i + 1 < len(lines) and lines[i + 1].strip():
+        i += 1
+    return lines[i]
+
+
 def docs2(root: Path) -> dict[str, str]:
     """The three docs as they must read once the second figure exists, built from the first docs on
     disk by adding lines only."""
     first, second = _result(root), json.loads((root / heldout.AGREEMENT_2).read_text())
     row3, row4 = heldout.heldout_row(first), heldout.heldout_row(second, heldout.SECOND_STATUS)
+    new12 = second["judge"]["sha"][:12]
+    caveats = heldout.rescore_caveats(second["rescore"], second["judge"]["sha"])
     out = {rel: (root / rel).read_text() for rel in (heldout.README, heldout.RUBRIC_MD, heldout.EVIDENCE)}
-    out[heldout.README] = _insert_after(out[heldout.README], row3, row4)
-    out[heldout.RUBRIC_MD] = _insert_after(out[heldout.RUBRIC_MD], row3, row4)
+
+    readme = _insert_after(out[heldout.README], row3, row4)
+    crash2 = [c for c in second["caveats"] if c.startswith(heldout.CRASH_CAVEAT)][:1]
+    end = _last_line(readme, "The out-of-sample row carries")
+    readme = _insert_after(readme, end, *crash2, "", heldout.PRE_FIX_NOTE, "",
+                           f"{heldout.FOURTH_ROW} after a parse fix, judge sha {new12}. " + ". ".join(caveats)
+                           + ". Full account: [`docs/evidence/step-6-judge-heldout.md`]"
+                           + heldout.README_EVIDENCE_LINK + ".")
+    readme = _insert_after(readme, heldout.README_STALE_END,
+                           heldout.README_QUALIFIER.format(first12=first["judge"]["sha"][:12]))
+    readme = _insert_after(readme, _last_line(readme, "| Labellers (estimate)"),
+                           heldout.RESCORE_COST_ROW.format(new12=new12) + f" | ${'%.2f' % second['cost']['judge_usd']} |")
+    out[heldout.README] = readme
+
+    rubric = _insert_after(out[heldout.RUBRIC_MD], row3, row4)
+    out[heldout.RUBRIC_MD] = rubric.rstrip("\n") + "\n".join([
+        "", "", heldout.PRE_FIX_NOTE, "",
+        f"{heldout.RUBRIC_POINTER} [`docs/evidence/step-6-judge-heldout.md`]{heldout.RUBRIC_POINTER_LINK}.", ""])
     return out
 
 
@@ -940,6 +986,7 @@ def _second_stage(root: Path, fake: helpers.Fake | None = None, crash: bool = Fa
         mp.setattr(heldout, "JUDGE_ROOT", root)
         helpers.stage(root, labelled=True)
         finish(root, crash=crash)
+        first_docs(root)
         helpers.stage_second(root, mp)
         finish_second(root, fake)
     return root
@@ -1318,3 +1365,186 @@ def test_second_judge_change_before_the_fix(second, capsys):
 def test_second_wrong_anchor(second, capsys, monkeypatch, name, other, check):
     monkeypatch.setattr(heldout, name, getattr(heldout, other))
     _fails(capsys, check)
+
+
+# README.md and rubric/rubric.md once the second figure exists (AC-16, AC-17).
+
+
+def _second_result(root: Path) -> dict:
+    return json.loads((root / heldout.AGREEMENT_2).read_text())
+
+
+def _readme_fails(root: Path, rel: str, old: str, new: str, match: str) -> None:
+    _replace(root, rel, old, new)
+    with pytest.raises(heldout.CheckFailed, match=match):
+        heldout.check_readme()
+
+
+def test_second_readme_and_rubric_md_pass(second):
+    assert heldout.check_readme() is None
+
+
+def test_second_readme_crashed_passes_with_both_crash_lines(second_crashed):
+    lines = (second_crashed / heldout.README).read_text().splitlines()
+    assert len([line for line in lines if line.startswith(heldout.CRASH_CAVEAT)]) == 2
+    assert heldout.check_readme() is None
+
+
+def test_second_readme_three_rows(second):
+    row4 = heldout.heldout_row(_second_result(second), heldout.SECOND_STATUS)
+    _readme_fails(second, heldout.README, row4 + "\n", "", "has 3 rows, not 4")
+
+
+def test_second_readme_fourth_row_differs(second):
+    row4 = heldout.heldout_row(_second_result(second), heldout.SECOND_STATUS)
+    _readme_fails(second, heldout.README, row4, row4.replace("re-scored once", "re-scored"),
+                  "fourth validation table row does not equal")
+
+
+def test_second_readme_fourth_row_after_the_json_changes(second):
+    _edit_json(second, heldout.AGREEMENT_2, lambda d: d["judge_vs"]["consensus"]["agreement"].update(k=0))
+    with pytest.raises(heldout.CheckFailed, match="fourth validation table row does not equal"):
+        heldout.check_readme()
+
+
+@pytest.mark.parametrize("which", [0, 1, 2])
+def test_second_readme_first_rows_not_as_merged(second, which):
+    rows = [*IN_SAMPLE_ROWS, heldout.heldout_row(_result(second))]
+    _readme_fails(second, heldout.README, rows[which], rows[which].replace("Sonnet", "Sonnet "),
+                  "first three rows are not as merged")
+
+
+def test_second_readme_fourth_row_paragraph_missing(second):
+    _readme_fails(second, heldout.README, heldout.FOURTH_ROW, "The last row", "0 paragraphs starting")
+
+
+@pytest.mark.parametrize("n", [0, 1, 2])
+def test_second_readme_fourth_row_paragraph_lacks_a_caveat(second, n):
+    result = _second_result(second)
+    sentence = heldout.rescore_caveats(result["rescore"], result["judge"]["sha"])[n]
+    _readme_fails(second, heldout.README, sentence, sentence[:-5], "fourth-row paragraph lacks")
+
+
+def test_second_readme_fourth_row_paragraph_lacks_its_link(second):
+    _readme_fails(second, heldout.README, heldout.README_EVIDENCE_LINK + ".", "(docs/evidence/).",
+                  "lacks the link")
+
+
+def _crash2(root: Path) -> str:
+    return [c for c in _second_result(root)["caveats"] if c.startswith(heldout.CRASH_CAVEAT)][0]
+
+
+def test_second_readme_crash_lines_byte_identical_both_kept(second_crashed):
+    first = [c for c in _result(second_crashed)["caveats"] if c.startswith(heldout.CRASH_CAVEAT)][0]
+    assert first == _crash2(second_crashed)
+    text = (second_crashed / heldout.README).read_text()
+    (second_crashed / heldout.README).write_text(text.replace(first + "\n", "", 1))
+    with pytest.raises(heldout.CheckFailed, match="lines are 1, not the 2"):
+        heldout.check_readme()
+
+
+def test_second_readme_crash_line_three_times(second_crashed):
+    _readme_fails(second_crashed, heldout.README, heldout.PRE_FIX_NOTE,
+                  _crash2(second_crashed) + "\n\n" + heldout.PRE_FIX_NOTE, "lines are 3, not the 2")
+
+
+def _distinct_crash_lines(root: Path) -> tuple[str, str]:
+    first = _crash2(root)
+    second = first + ", in the re-score"
+    _edit_json(root, heldout.AGREEMENT_2, lambda d: d.update(
+        caveats=[second if c == first else c for c in d["caveats"]]))
+    text = (root / heldout.README).read_text()
+    i = text.index(first) + len(first) + 1
+    (root / heldout.README).write_text(text[:i] + text[i:].replace(first, second, 1))
+    return first, second
+
+
+def test_second_readme_crash_lines_in_file_order(second_crashed):
+    _distinct_crash_lines(second_crashed)
+    assert heldout.check_readme() is None
+
+
+def test_second_readme_crash_lines_out_of_order(second_crashed):
+    first, second = _distinct_crash_lines(second_crashed)
+    text = (second_crashed / heldout.README).read_text()
+    (second_crashed / heldout.README).write_text(
+        text.replace(second, "\0").replace(first, second).replace("\0", first))
+    with pytest.raises(heldout.CheckFailed, match="in order and verbatim"):
+        heldout.check_readme()
+
+
+def test_second_readme_crash_line_without_a_crash(second):
+    _readme_fails(second, heldout.README, heldout.PRE_FIX_NOTE,
+                  "judge crashed on 1 of 9 calls\n\n" + heldout.PRE_FIX_NOTE, "lines are 1, not the 0")
+
+
+def test_second_readme_rescore_cost_row_missing(second):
+    prefix = heldout.RESCORE_COST_ROW.format(new12=_second_result(second)["judge"]["sha"][:12])
+    _readme_fails(second, heldout.README, prefix, "| held-out judge, again", "cost section has no row starting")
+
+
+def test_second_readme_rescore_cost_row_wrong_usd(second):
+    usd = "%.2f" % _second_result(second)["cost"]["judge_usd"]
+    prefix = heldout.RESCORE_COST_ROW.format(new12=_second_result(second)["judge"]["sha"][:12])
+    _readme_fails(second, heldout.README, f"{prefix} | ${usd}", f"{prefix} | $9{usd}", "cost section has no row")
+
+
+def test_second_readme_pre_fix_note_missing(second):
+    _readme_fails(second, heldout.README, heldout.PRE_FIX_NOTE, "The in-sample rows ran before the parse fix.",
+                  "pre-fix note 0 times")
+
+
+def test_second_readme_pre_fix_note_twice(second):
+    _readme_fails(second, heldout.README, "### The control run",
+                  heldout.PRE_FIX_NOTE + "\n\n### The control run", "pre-fix note 2 times")
+
+
+def test_second_readme_pre_fix_note_inside_a_paragraph(second):
+    _readme_fails(second, heldout.README, heldout.PRE_FIX_NOTE + "\n\n", heldout.PRE_FIX_NOTE + "\n",
+                  "pre-fix note is not its own paragraph")
+
+
+def test_second_readme_qualifier_missing(second):
+    qualifier = heldout.README_QUALIFIER.format(first12=_result(second)["judge"]["sha"][:12])
+    _readme_fails(second, heldout.README, qualifier + "\n", "", "without .* as the next line")
+
+
+def test_second_readme_qualified_paragraph_edited(second):
+    _readme_fails(second, heldout.README, STALE_README[0], STALE_README[0] + " never", "no longer has the passage")
+
+
+def test_second_readme_existing_line_edited(second):
+    _readme_fails(second, heldout.README, "Text.", "Text, edited.", "line [0-9]+ at [0-9a-f]{12} is edited or gone")
+
+
+def test_second_rubric_md_rows_not_consecutive(second):
+    row4 = heldout.heldout_row(_second_result(second), heldout.SECOND_STATUS)
+    _readme_fails(second, heldout.RUBRIC_MD, row4, "\n" + row4, "not have the two out-of-sample rows as consecutive")
+
+
+def test_second_rubric_md_in_sample_row_edited(second):
+    _readme_fails(second, heldout.RUBRIC_MD, IN_SAMPLE_ROWS[1], IN_SAMPLE_ROWS[1].replace("4/4", "3/4"),
+                  "has changed above its out-of-sample rows")
+
+
+def test_second_rubric_md_pointer_missing(second):
+    _readme_fails(second, heldout.RUBRIC_MD, heldout.RUBRIC_POINTER, "See", "has 0 lines starting")
+
+
+def test_second_rubric_md_second_pointer(second):
+    _readme_fails(second, heldout.RUBRIC_MD, heldout.PRE_FIX_NOTE,
+                  heldout.RUBRIC_POINTER + " below.\n\n" + heldout.PRE_FIX_NOTE, "has 2 lines starting")
+
+
+def test_second_rubric_md_pointer_wrong_link_target(second):
+    _readme_fails(second, heldout.RUBRIC_MD, heldout.RUBRIC_POINTER_LINK, "(docs/evidence/step-6-judge-heldout.md)",
+                  "pointer does not link")
+
+
+def test_second_rubric_md_pre_fix_note_missing(second):
+    _readme_fails(second, heldout.RUBRIC_MD, heldout.PRE_FIX_NOTE + "\n", "", "pre-fix note 0 times")
+
+
+def test_second_rubric_md_pre_fix_note_twice(second):
+    _readme_fails(second, heldout.RUBRIC_MD, heldout.PRE_FIX_NOTE,
+                  heldout.PRE_FIX_NOTE + "\n\n" + heldout.PRE_FIX_NOTE, "pre-fix note 2 times")
