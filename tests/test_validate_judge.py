@@ -98,6 +98,50 @@ def test_missing_run_is_fatal(monkeypatch, tmp_path, capsys, vj):
     assert not out.exists()
 
 
+def test_missing_run_outside_the_repo_is_fatal(monkeypatch, tmp_path, capsys, vj):
+    elsewhere = tmp_path / "elsewhere" / "9001"
+    labels = tmp_path / "labels.jsonl"
+    labels.write_text(
+        json.dumps({
+            "run": str(elsewhere),
+            "criterion": "judge.all_trigger_lists_written_out",
+            "expected": False,
+            "why": "outside the repository",
+        }) + "\n"
+    )
+    out = tmp_path / "out.json"
+    monkeypatch.setattr(judge_mod, "judge", _refuse)
+
+    assert _run(monkeypatch, vj, "--labels", labels, "--out", out) == 2
+    err = capsys.readouterr().err
+    assert f"missing run: {elsewhere}" in err
+    assert err.count("missing run:") == 1
+    assert not out.exists()
+
+
+def test_missing_source_is_reported_with_the_other_missing_runs(monkeypatch, tmp_path, capsys, vj):
+    old = tmp_path / "old-labels.jsonl"
+    old.write_text(
+        json.dumps({
+            "run": "runs/baseline/deep/haiku-4-5/9001",
+            "criterion": "judge.all_trigger_lists_written_out",
+            "expected": False,
+            "why": "stale path",
+        }) + "\n"
+    )
+    out = tmp_path / "out.json"
+    monkeypatch.setattr(judge_mod, "judge", _refuse)
+
+    assert _run(
+        monkeypatch, vj, "--labels", old, "--source", "runs/baseline/deep/sonnet-4-5/9001", "--out", out
+    ) == 2
+    err = capsys.readouterr().err
+    assert err.count("missing run: runs/baseline/deep/haiku-4-5/9001") == 1
+    assert err.count("missing run: runs/baseline/deep/sonnet-4-5/9001") == 1
+    assert err.count("missing run:") == 2
+    assert not out.exists()
+
+
 def test_default_source_from_another_directory(monkeypatch, tmp_path, vj):
     monkeypatch.chdir(tmp_path)
     stub = Stub(vj)

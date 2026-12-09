@@ -67,8 +67,13 @@ def _absolute(path: str | Path) -> Path:
 
 
 def _relative(path: Path) -> str:
-    """The form written to a result file: `runs/...`, never a home directory."""
-    return path.resolve().relative_to(config.CEVAL_ROOT.resolve()).as_posix()
+    """The form written to a result file: `runs/...`, never a home directory.
+
+    A path outside the repository has no such form and is shown as given, so that a label
+    pointing there still reaches the missing-run check rather than a traceback.
+    """
+    resolved, root = path.resolve(), config.CEVAL_ROOT.resolve()
+    return resolved.relative_to(root).as_posix() if resolved.is_relative_to(root) else str(path)
 
 
 def load_labels(path: Path) -> list[dict]:
@@ -88,7 +93,7 @@ def main() -> int:
 
     model = config.resolve_model(args.model)
     out = _absolute(args.out) if args.out else VALIDATION / f"agreement-{config.model_slug(model)}.json"
-    shown = _relative(out) if out.resolve().is_relative_to(config.CEVAL_ROOT.resolve()) else str(out)
+    shown = _relative(out)
 
     logging.getLogger("bizdata.toolcall").handlers.clear()
     for noisy in ("httpx", "httpcore", "anthropic"):
@@ -106,28 +111,26 @@ def main() -> int:
         return 1
 
     source = _absolute(args.source)
-    if not (source / "run.json").exists():
-        print(f"missing run: {_relative(source)}", file=sys.stderr)
-        return 2
-    seed = str(json.loads((source / "run.json").read_text())["seed"])
-
     pairs: list[dict] = []
 
     # 1. Hand labels on real runs.
     for label in load_labels(args.labels):
         pairs.append({**label, "run": _relative(_absolute(label["run"])), "kind": "hand"})
 
-    # 2. Injected defects, one stored run per mutation, read in place.
-    for mutation in mut.MUTATIONS:
-        pairs.append(
-            {
-                "run": _relative(mut.VALIDATION_DIR / mutation.name / "deep" / "mutated" / seed),
-                "criterion": mutation.criterion,
-                "expected": mutation.expected,
-                "why": mutation.why,
-                "kind": "injected",
-            }
-        )
+    # 2. Injected defects, one stored run per mutation, read in place. The source's seed
+    # names them; without the source they are skipped here and the source reported below.
+    if (source / "run.json").exists():
+        seed = str(json.loads((source / "run.json").read_text())["seed"])
+        for mutation in mut.MUTATIONS:
+            pairs.append(
+                {
+                    "run": _relative(mut.VALIDATION_DIR / mutation.name / "deep" / "mutated" / seed),
+                    "criterion": mutation.criterion,
+                    "expected": mutation.expected,
+                    "why": mutation.why,
+                    "kind": "injected",
+                }
+            )
 
     # Group by run so each run's judge calls are made once, and only for the batches that
     # some label in this set actually asks about.
@@ -137,7 +140,8 @@ def main() -> int:
 
     # All of them, before a single paid call: a set that silently lost a run would report an
     # agreement figure over fewer pairs than it claims to have.
-    missing = [run for run in sorted(wanted) if not (_absolute(run) / "run.json").exists()]
+    runs = set(wanted) | {_relative(source)}
+    missing = [run for run in sorted(runs) if not (_absolute(run) / "run.json").exists()]
     for run in missing:
         print(f"missing run: {run}", file=sys.stderr)
     if missing:
