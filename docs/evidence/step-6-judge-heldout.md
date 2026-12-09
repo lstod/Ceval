@@ -120,18 +120,18 @@ What this re-score discloses:
 
 - What changed: only the reply-reading statement of `judge()` in `rubric/judge.py`. A `verdicts`
   string that `json.loads` turns into a list of objects matching the `score` tool's item schema is
-  read as that list, and any other string raises `ValueError` inside `judge()`. list replies are
-  read exactly as before: the prompts, `SCORE_TOOL`, the batches, the evidence, every `converse`
-  argument, `eval/provider.py` and `rubric.deterministic.Run` are byte-identical to `31fadc3`,
-  which `verify` checks.
+  read as that list, and any other string raises `ValueError` inside `judge()`.
+  list replies are read exactly as before: the prompts, `SCORE_TOOL`, the batches, the evidence,
+  every `converse` argument, `eval/provider.py` and `rubric.deterministic.Run` are byte-identical
+  to `31fadc3`, which `verify` checks.
 - Why: `h-025`'s call crashed twice on a `verdicts` string, and before the fix
   scripts/score.py and scripts/validate_judge.py stop on a reply whose verdicts is a string, since
   they call the same `judge()`.
 - When: the fix commit is a9d50ae78dfdebc99750128e349c3c89ac33e55d, committed 2026-12-09,
   after 29/32 was published in efd31fc.
-- The ruling: a narrow, disclosed exception to the judge-heldout non-goal, ruled by gate-keeper
-  efe8ab02 on 2026-12-09. It is an exception, not a reading of the non-goal, which stays in force
-  for everything else.
+- The ruling: a narrow, disclosed exception to the judge-heldout non-goal,
+  ruled by gate-keeper efe8ab02 on 2026-12-09. It is an exception, not a reading of the non-goal,
+  which stays in force for everything else.
 - the parse fix would not have parsed h-025's captured reply, which is not valid JSON, and the
   first reply was never captured.
 - the re-score was decided after 29/32 was published and the labels were known.
