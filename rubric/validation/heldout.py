@@ -2075,8 +2075,9 @@ def agree() -> dict[str, Any]:
             "agreement_low": result["labellers"]["agreement_low"], "cost": result["cost"]}
 
 
-def agreement_result(record: dict[str, Any], which: Freeze = FIRST) -> dict[str, Any]:
-    """The whole of `which`'s agreement file for the freeze `record`, computed from the committed files."""
+def agreement_result(record: dict[str, Any], which: Freeze = FIRST, current_sha: str | None = None) -> dict[str, Any]:
+    """The whole of `which`'s agreement file for the freeze `record`, computed from the committed files.
+    `current_sha` stands in for `judge_sha()` in `judge.current_sha_matches`."""
     frozen_sha = record["judge_sha"]
     rows, a, b, judged, log, crashes = agreement_inputs(which)
     figures = agreement_figures(rows, a, b, judged)
@@ -2100,7 +2101,7 @@ def agreement_result(record: dict[str, Any], which: Freeze = FIRST) -> dict[str,
         "schema": 1,
         "computed_at": utc_now(),
         "judge": {"sha": frozen_sha, "model": record["judge_model"], "frozen_at": record["frozen_at"],
-                  "current_sha_matches": judge_sha() == frozen_sha},
+                  "current_sha_matches": (current_sha or judge_sha()) == frozen_sha},
         "set": {
             "path": SET, "sha256": sha256_bytes(data), "pairs": len(rows),
             "freeze_commit": resolve(which.freeze), "build_commit": resolve(SHA),
@@ -2219,16 +2220,33 @@ def _when(stamp: str) -> datetime:
     return datetime.strptime(stamp, TS_FORMAT).replace(tzinfo=timezone.utc)
 
 
+def _commit(spec: str) -> str | None:
+    done = _git("rev-parse", "-q", "--verify", f"{spec}^{{commit}}", check=False)
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def check_anchors() -> None:
+    """The judge-heldout branch's fixed commits have the shape the first-freeze ranges rely on:
+    the merge's second parent is the tip, the tip forked from `FIRST_BASE`, and HEAD has the merge."""
+    for name, value in (("FIRST_BASE", FIRST_BASE), ("FIRST_TIP", FIRST_TIP), ("FIRST_MERGE", FIRST_MERGE)):
+        if _commit(value) != value:
+            raise CheckFailed(f"base: {name} {value[:12]} is not a commit of this repository")
+    if _commit(f"{FIRST_MERGE}^2") != FIRST_TIP:
+        raise CheckFailed(f"base: the second parent of FIRST_MERGE {FIRST_MERGE[:12]} is not FIRST_TIP {FIRST_TIP[:12]}")
+    fork = _git("merge-base", f"{FIRST_MERGE}^1", FIRST_TIP, check=False).stdout.strip()
+    if fork != FIRST_BASE:
+        raise CheckFailed(f"base: FIRST_TIP {FIRST_TIP[:12]} forked from {fork[:12] or 'nothing'}, not FIRST_BASE "
+                          f"{FIRST_BASE[:12]}")
+    if not _ancestor(FIRST_MERGE, "HEAD"):
+        raise CheckFailed(f"base: FIRST_MERGE {FIRST_MERGE[:12]} is not an ancestor of HEAD")
+
+
 def base_commit() -> str:
-    """`git merge-base main HEAD`, verified, and holding the predecessor's in-sample result."""
-    done = _git("merge-base", "main", "HEAD", check=False)
-    base = done.stdout.strip()
-    if done.returncode != 0 or not base or \
-            _git("rev-parse", "-q", "--verify", f"{base}^{{commit}}", check=False).returncode != 0:
-        raise CheckFailed("base: git merge-base main HEAD does not resolve to a commit")
-    if _git("cat-file", "-e", f"{base}:{IN_SAMPLE}", check=False).returncode != 0:
-        raise CheckFailed(f"base: {base[:12]} has no {IN_SAMPLE}, so local main lacks model-and-validation")
-    return base
+    """`FIRST_BASE`, its anchors checked, holding the predecessor's in-sample result."""
+    check_anchors()
+    if _git("cat-file", "-e", f"{FIRST_BASE}:{IN_SAMPLE}", check=False).returncode != 0:
+        raise CheckFailed(f"base: {FIRST_BASE[:12]} has no {IN_SAMPLE}, so its main lacks model-and-validation")
+    return FIRST_BASE
 
 
 def check_commits() -> tuple[str, str, str]:
@@ -2238,6 +2256,9 @@ def check_commits() -> tuple[str, str, str]:
         freeze_c, build_c = resolve(FREEZE), resolve(SHA)
     except CheckFailed as exc:
         raise CheckFailed(f"commits: {exc}") from exc
+    if freeze_c != FIRST_FREEZE_COMMIT:
+        raise CheckFailed(f"commits: the commit adding {FREEZE} is {freeze_c[:12]}, not FIRST_FREEZE_COMMIT "
+                          f"{FIRST_FREEZE_COMMIT[:12]}")
     recorded = _read_json(BUILD, "commits").get("freeze_commit")
     if recorded != freeze_c:
         raise CheckFailed(f"commits: {BUILD} freeze_commit {recorded} is not the commit adding {FREEZE} ({freeze_c})")
@@ -2247,14 +2268,39 @@ def check_commits() -> tuple[str, str, str]:
     return base, freeze_c, build_c
 
 
-def check_judge_unchanged(freeze_c: str) -> None:
-    """AC-3: no judge file changed since the freeze, and the sha at HEAD is the frozen one."""
-    if _git("diff", "--quiet", f"{freeze_c}..HEAD", "--", "rubric/judge.py", "eval/provider.py",
+def fix_parent() -> str:
+    """`<fix^>`: the parent of the parse-fix commit, or HEAD while no commit after the first freeze
+    touches rubric/judge.py. The first judge is checked up to here."""
+    done = _git("rev-list", f"{FIRST_FREEZE_COMMIT}..HEAD", "--", JUDGE_PY, check=False)
+    if done.returncode != 0:
+        raise CheckFailed(f"judge: FIRST_FREEZE_COMMIT {FIRST_FREEZE_COMMIT[:12]} is not a commit of this repository")
+    if not done.stdout.split():
+        return head()
+    try:
+        fix = fix_commit()
+    except CheckFailed as exc:
+        raise CheckFailed(f"judge: {str(exc).removeprefix('parse fix: ')}") from exc
+    return _git("rev-parse", f"{fix}^").stdout.strip()
+
+
+def check_judge_unchanged() -> str:
+    """Step 2: no judge file changed from the first freeze commit to `<fix^>`, the first sha holds at
+    both from committed bytes, and, with no second freeze, at HEAD too. Returns `<fix^>`."""
+    parent = fix_parent()
+    if _git("diff", "--quiet", FIRST_FREEZE_COMMIT, parent, "--", JUDGE_PY, "eval/provider.py",
             check=False).returncode != 0:
-        raise CheckFailed("judge: rubric/judge.py or eval/provider.py changed after the freeze commit")
-    current, recorded = judge_sha(), frozen()["judge_sha"]
-    if current != recorded:
-        raise CheckFailed(f"judge: judge sha {current} differs from frozen {recorded}")
+        raise CheckFailed(f"judge: rubric/judge.py or eval/provider.py changed between the first freeze commit "
+                          f"{FIRST_FREEZE_COMMIT[:12]} and {parent[:12]}")
+    record = frozen(FIRST)
+    for commit in (FIRST_FREEZE_COMMIT, parent):
+        at = judge_sha_at(commit, record)
+        if at != record["judge_sha"]:
+            raise CheckFailed(f"judge: judge sha {at} at {commit[:12]} differs from frozen {record['judge_sha']}")
+    if not path(FREEZE_2).exists():
+        current = judge_sha()
+        if current != record["judge_sha"]:
+            raise CheckFailed(f"judge: judge sha {current} differs from frozen {record['judge_sha']}")
+    return parent
 
 
 def check_ancestry(freeze_c: str, build_c: str) -> None:
@@ -2342,12 +2388,13 @@ def check_scored_after_labels(which: Freeze = FIRST) -> None:
                               f"the last effective audit finished ({last.strftime(TS_FORMAT)})")
 
 
-def check_runs(base: str) -> None:
-    """AC-10: under runs/, additions only, and only inside the held-out source run directories."""
-    other = _names("diff", "--name-only", "--diff-filter=a", f"{base}..HEAD", "--", "runs/")
+def check_first_runs() -> None:
+    """AC-10 over the judge-heldout branch: under runs/, additions only, and only inside the held-out
+    source run directories; and since `FIRST_BASE`, no existing file under runs/ changed."""
+    other = _names("diff", "--name-only", "--diff-filter=a", f"{FIRST_BASE}..HEAD", "--", "runs/")
     if other:
-        raise CheckFailed(f"runs: {other[0]} existed before this branch and was changed or removed")
-    added = _names("diff", "--name-only", "--diff-filter=A", f"{base}..HEAD", "--", "runs/")
+        raise CheckFailed(f"runs: {other[0]} existed before the judge-heldout branch and was changed or removed")
+    added = _names("diff", "--name-only", "--diff-filter=A", f"{FIRST_BASE}..{FIRST_TIP}", "--", "runs/")
     if not added:
         raise CheckFailed("runs: nothing was added under runs/")
     for p in added:
@@ -2355,11 +2402,27 @@ def check_runs(base: str) -> None:
             raise CheckFailed(f"runs: {p} is outside the held-out source run directories")
 
 
-def check_paths(base: str) -> None:
-    """AC-28: the branch changes only the allowed paths."""
-    for p in _names("diff", "--name-only", f"{base}..HEAD"):
+def check_first_paths() -> None:
+    """AC-28: the judge-heldout branch changed only the allowed paths."""
+    for p in _names("diff", "--name-only", f"{FIRST_BASE}..{FIRST_TIP}"):
         if not any(rx.fullmatch(p) for rx in ALLOWED_PATHS):
             raise CheckFailed(f"paths: {p} is outside the allowed path list")
+
+
+def first_artifacts() -> list[str]:
+    """What stays byte-identical to `FIRST_MERGE` at every later commit (Constraints, Additive history)."""
+    sources = [source_rel(v, s) for s in HELDOUT_SEEDS for v in ("baseline", "regression")]
+    return [FREEZE, JUDGE_LOG, CRASHES, AGREEMENT, SET, SHA, BUILD, DRYRUN,
+            f"{COPIES}/", f"{BLIND}/", f"{LABELS}/", *sources]
+
+
+def check_first_artifacts() -> None:
+    """No commit after the merge that published the first figure touches a first-freeze record."""
+    later = _git("log", "--reverse", "--format=%H", f"{FIRST_MERGE}..HEAD", "--", *first_artifacts()).stdout.split()
+    if later:
+        touched = _names("show", "--name-only", "--format=", later[0], "--", *first_artifacts())
+        raise CheckFailed(f"no-change: commit {later[0][:12]}, after FIRST_MERGE {FIRST_MERGE[:12]}, changes "
+                          f"{touched[0] if touched else 'a first-freeze record'}")
 
 
 def check_home() -> None:
@@ -2599,11 +2662,14 @@ def _first_difference(stored: Any, fresh: Any, at: str) -> str | None:
 
 def check_figures_json(which: Freeze = FIRST) -> None:
     """Every stored figure of `which`'s agreement file (all but `computed_at`) equals its
-    recomputation from the committed set, labels, judge logs, audits and build record."""
+    recomputation from the committed set, labels, judge logs, audits and build record. The first
+    freeze's `current_sha_matches` is recomputed at `<fix^>`, the last commit its judge ran on."""
     rel = which.agreement
     stored = _read_json(rel, "figures")
     try:
-        fresh = json.loads(json.dumps(agreement_result(frozen(which), which)))
+        record = frozen(which)
+        current = judge_sha_at(fix_parent(), record) if which is FIRST else None
+        fresh = json.loads(json.dumps(agreement_result(record, which, current)))
     except Refused as exc:
         raise CheckFailed(f"figures: {exc}") from exc
     for key in sorted(set(stored) | set(fresh)):
@@ -2619,10 +2685,10 @@ def check_figures_json(which: Freeze = FIRST) -> None:
 def verify() -> dict[str, Any]:
     """Every integrity and ordering check of AC-20, in order. Raises CheckFailed on the first violation."""
     base, freeze_c, build_c = check_commits()
-    check_judge_unchanged(freeze_c)
+    check_judge_unchanged()
     try:
         sha_gate()
-        freeze_gate()
+        freeze_gate(FIRST, compare_sha=False)
     except Refused as exc:
         raise CheckFailed(f"gates: {exc}") from exc
     check_ancestry(freeze_c, build_c)
@@ -2635,8 +2701,9 @@ def verify() -> dict[str, Any]:
     check_crashes()
     check_judge_crashes_json()
     check_figures_json()
-    check_runs(base)
-    check_paths(base)
+    check_first_runs()
+    check_first_paths()
+    check_first_artifacts()
     check_home()
     check_scores()
     check_readme()

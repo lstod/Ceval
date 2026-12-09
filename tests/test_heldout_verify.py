@@ -130,6 +130,7 @@ def passing(tmp_path_factory):
     root = tmp_path_factory.mktemp("verify") / "repo"
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(heldout, "ROOT", root)
+        mp.setattr(heldout, "JUDGE_ROOT", root)
         helpers.stage(root, labelled=True)
         finish(root)
     return root
@@ -140,6 +141,8 @@ def repo(passing, tmp_path, monkeypatch):
     root = tmp_path / "repo"
     shutil.copytree(passing, root)
     monkeypatch.setattr(heldout, "ROOT", root)
+    monkeypatch.setattr(heldout, "JUDGE_ROOT", root)
+    helpers.first_freeze_commit(root, monkeypatch)
     return root
 
 
@@ -148,6 +151,7 @@ def passing_crashed(tmp_path_factory):
     root = tmp_path_factory.mktemp("verify-crashed") / "repo"
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(heldout, "ROOT", root)
+        mp.setattr(heldout, "JUDGE_ROOT", root)
         helpers.stage(root, labelled=True)
         finish(root, crash=True)
     return root
@@ -158,6 +162,8 @@ def crashed(passing_crashed, tmp_path, monkeypatch):
     root = tmp_path / "repo"
     shutil.copytree(passing_crashed, root)
     monkeypatch.setattr(heldout, "ROOT", root)
+    monkeypatch.setattr(heldout, "JUDGE_ROOT", root)
+    helpers.first_freeze_commit(root, monkeypatch)
     return root
 
 
@@ -234,6 +240,119 @@ def test_anchors_second_status_fills_the_row():
     assert first.rsplit("|", 2)[0] == second.rsplit("|", 2)[0]
     assert second.endswith("| out-of-sample: re-scored once on the same 32 held-out pairs after a parse fix, "
                            "n=32 against labeller consensus, judge sha b0ad73508a41 |")
+
+
+def test_anchors_first_range_checks_pass_on_the_real_history():
+    assert heldout.check_anchors() is None
+    assert heldout.check_first_runs() is None
+    assert heldout.check_first_paths() is None
+    assert heldout.check_first_artifacts() is None
+
+
+# --- the first freeze after its merge, on the anchors (AC-11, AC-14) --------------------------------
+
+
+def _tamper(root: Path, rel: str) -> str:
+    """A trailing space on the last line of `rel` (or of the first file under it), committed."""
+    target = root / rel
+    if target.is_dir():
+        target = sorted(p for p in target.rglob("*") if p.is_file())[0]
+    target.write_bytes(target.read_bytes().rstrip(b"\n") + b" \n")
+    changed = target.relative_to(root).as_posix()
+    helpers.commit(root, f"tamper with {changed}", changed)
+    return changed
+
+
+def test_first_merged_verify_passes(repo, capsys, monkeypatch):
+    merge = helpers.merge_first(repo, monkeypatch)
+    assert helpers.cli().main(["verify"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["base"] == heldout.FIRST_BASE == helpers.git(repo, "merge-base", f"{merge}^1", f"{merge}^2")
+
+
+FIRST_ARTIFACTS = [heldout.FREEZE, heldout.JUDGE_LOG, heldout.AGREEMENT, heldout.SET, heldout.SHA, heldout.BUILD,
+                   heldout.DRYRUN, heldout.COPIES, heldout.BLIND, heldout.LABELS]
+
+
+def _artifact_fails(root: Path, rel: str, capsys) -> None:
+    changed = _tamper(root, rel)
+    assert helpers.cli().main(["verify"]) == 1
+    assert capsys.readouterr().err.startswith("verify failed: ")
+    with pytest.raises(heldout.CheckFailed, match=f"no-change: commit [0-9a-f]{{12}}, after FIRST_MERGE "
+                                                  f"[0-9a-f]{{12}}, changes {re.escape(changed)}$"):
+        heldout.check_first_artifacts()
+
+
+@pytest.mark.parametrize("rel", FIRST_ARTIFACTS)
+def test_first_artifact_changed_after_the_merge(repo, capsys, monkeypatch, rel):
+    helpers.merge_first(repo, monkeypatch)
+    _artifact_fails(repo, rel, capsys)
+
+
+def test_first_crash_log_changed_after_the_merge(crashed, capsys, monkeypatch):
+    helpers.merge_first(crashed, monkeypatch)
+    _artifact_fails(crashed, heldout.CRASHES, capsys)
+
+
+def test_source_run_file_changed_after_the_merge(repo, capsys, monkeypatch):
+    helpers.merge_first(repo, monkeypatch)
+    _artifact_fails(repo, f"{heldout.marked_sources()[0]}/run.json", capsys)
+
+
+def test_prior_run_file_changed_after_first_base(repo, capsys, monkeypatch):
+    helpers.merge_first(repo, monkeypatch)
+    _tamper(repo, helpers.PRIOR_RUN)
+    err = _fails(capsys, "runs:")
+    assert f"{helpers.PRIOR_RUN} existed before the judge-heldout branch" in err
+
+
+def test_first_range_path_outside_the_list(repo, capsys, monkeypatch):
+    (repo / "docs").mkdir(exist_ok=True)
+    (repo / "docs" / "notes.md").write_text("notes\n")
+    helpers.commit(repo, "notes", "docs/notes.md")
+    helpers.merge_first(repo, monkeypatch)
+    err = _fails(capsys, "paths:")
+    assert "docs/notes.md is outside the allowed path list" in err
+
+
+def test_judge_change_before_the_fix(repo, capsys, monkeypatch):
+    judge = repo / "rubric" / "judge.py"
+    judge.write_text(judge.read_text() + "\n# an earlier edit\n")
+    helpers.commit(repo, "edit the judge", "rubric/judge.py")
+    judge.write_bytes((helpers.CEVAL / "rubric" / "judge.py").read_bytes())
+    helpers.commit(repo, "the fix", "rubric/judge.py")
+    helpers.merge_first(repo, monkeypatch)
+    err = _fails(capsys, "judge:")
+    assert "2 commits after" in err
+
+
+def test_provider_change_before_the_fix(repo, capsys, monkeypatch):
+    prov = repo / "eval" / "provider.py"
+    prov.write_text(prov.read_text() + "\n# an earlier edit\n")
+    helpers.commit(repo, "edit the provider", "eval/provider.py")
+    (repo / "rubric" / "judge.py").write_bytes((helpers.CEVAL / "rubric" / "judge.py").read_bytes())
+    helpers.commit(repo, "the fix", "rubric/judge.py")
+    helpers.merge_first(repo, monkeypatch)
+    err = _fails(capsys, "judge:")
+    assert "changed between the first freeze commit" in err
+
+
+@pytest.mark.parametrize("name, other, check", [
+    ("FIRST_BASE", "FIRST_TIP", "base:"),
+    ("FIRST_TIP", "FIRST_BASE", "base:"),
+    ("FIRST_MERGE", "FIRST_TIP", "base:"),
+    ("FIRST_FREEZE_COMMIT", "FIRST_TIP", "commits:"),
+])
+def test_wrong_anchor(repo, capsys, monkeypatch, name, other, check):
+    helpers.merge_first(repo, monkeypatch)
+    monkeypatch.setattr(heldout, name, getattr(heldout, other))
+    _fails(capsys, check)
+
+
+def test_anchor_not_in_the_repository(repo, capsys, monkeypatch):
+    helpers.merge_first(repo, monkeypatch)
+    monkeypatch.setattr(heldout, "FIRST_MERGE", "e" * 40)
+    _fails(capsys, "base:")
 
 
 # --- base and commits ------------------------------------------------------------------------------

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import json
 import os
@@ -15,6 +16,7 @@ FIXTURES = Path(__file__).resolve().parent
 # judge files are always copied from this one.
 REAL_FIRST_FREEZE = "31fadc360710fe8f68a975d943ffb20921d91c50"
 JUDGE_COPIES = ("rubric/judge.py", "eval/provider.py", "rubric/deterministic.py")
+PRIOR_RUN = "runs/triage/fanout/sonnet-4-5/9001/notes.json"
 
 
 def git(root: Path, *args: str) -> str:
@@ -32,7 +34,8 @@ def init_repo(root: Path, judge: bool = False) -> Path:
     """An empty repository with one commit on `main`, authored as nobody in particular.
 
     With `judge`, that commit also holds the judge files as the real first freeze committed them,
-    so the temp first freeze hashes to the real first sha once heldout.JUDGE_ROOT points here.
+    so the temp first freeze hashes to the real first sha once heldout.JUDGE_ROOT points here, and
+    `PRIOR_RUN`, a file under runs/ that exists before any branch.
     """
     root.mkdir(parents=True, exist_ok=True)
     git(root, "init", "-q", "-b", "main")
@@ -45,7 +48,9 @@ def init_repo(root: Path, judge: bool = False) -> Path:
         for rel in JUDGE_COPIES:
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             (root / rel).write_bytes(real_bytes(rel))
-        paths += JUDGE_COPIES
+        (root / PRIOR_RUN).parent.mkdir(parents=True, exist_ok=True)
+        (root / PRIOR_RUN).write_text("{}\n")
+        paths += [*JUDGE_COPIES, PRIOR_RUN]
     commit(root, "root", *paths)
     return root
 
@@ -201,9 +206,77 @@ def session(where: Path, labeller: str, chunk: int, *, labels=None, passed=True,
     return heldout.audit(t, allowed, labeller, chunk, model)
 
 
+def first_freeze_commit(root: Path, mp) -> None:
+    """Patch heldout.FIRST_FREEZE_COMMIT, through `mp`, to the one commit adding the freeze file, or
+    forty zeros if that does not resolve."""
+    from rubric.validation import heldout
+
+    added = git(root, "log", "--diff-filter=A", "--format=%H", "--", heldout.FREEZE).split()
+    mp.setattr(heldout, "FIRST_FREEZE_COMMIT", added[0] if len(added) == 1 else "0" * 40)
+
+
+def _anchors(root: Path, merge: str, mp) -> None:
+    """Patch heldout's four first-freeze anchors, through `mp`, to `merge` and the commits around it."""
+    from rubric.validation import heldout
+
+    tip = git(root, "rev-parse", f"{merge}^2")
+    mp.setattr(heldout, "FIRST_BASE", git(root, "merge-base", f"{merge}^1", tip))
+    mp.setattr(heldout, "FIRST_TIP", tip)
+    mp.setattr(heldout, "FIRST_MERGE", merge)
+    first_freeze_commit(root, mp)
+
+
+def merge_first(root: Path, mp) -> str:
+    """Merge `judge-heldout` into `main` with a merge commit, as the real first freeze was published,
+    leave `main` checked out, and patch the anchors to this repository through `mp`."""
+    git(root, "checkout", "-q", "main")
+    git(root, "merge", "-q", "--no-ff", "-m", "merge judge-heldout", "judge-heldout")
+    merge = git(root, "rev-parse", "HEAD")
+    _anchors(root, merge, mp)
+    return merge
+
+
+@contextlib.contextmanager
+def _first_merged():
+    """On a temp repository checked out on `judge-heldout` with a `main`, `verify` runs on a first
+    merge built without touching the working tree, with the anchors pointing at it; afterwards HEAD,
+    the branches and the anchors are as they were."""
+    import pytest
+
+    from rubric.validation import heldout
+
+    root = Path(heldout.ROOT)
+    branch = subprocess.run(["git", "symbolic-ref", "-q", "--short", "HEAD"], cwd=root, capture_output=True, text=True)
+    has_main = subprocess.run(["git", "rev-parse", "-q", "--verify", "refs/heads/main"], cwd=root, capture_output=True)
+    if root.resolve() == CEVAL.resolve() or branch.stdout.strip() != "judge-heldout" or has_main.returncode != 0:
+        yield
+        return
+    tip = git(root, "rev-parse", "HEAD")
+    merge = git(root, "commit-tree", f"{tip}^{{tree}}", "-p", "main", "-p", tip, "-m", "merge judge-heldout")
+    git(root, "branch", "first-merged", merge)
+    git(root, "symbolic-ref", "HEAD", "refs/heads/first-merged")
+    try:
+        with pytest.MonkeyPatch.context() as mp:
+            _anchors(root, merge, mp)
+            yield
+    finally:
+        git(root, "symbolic-ref", "HEAD", "refs/heads/judge-heldout")
+        git(root, "branch", "-D", "-q", "first-merged")
+
+
 def cli():
-    """scripts/heldout.py as a module, so tests call main(argv) and read its exit code."""
+    """scripts/heldout.py as a module, so tests call main(argv) and read its exit code. `verify` on a
+    temp repository still on `judge-heldout` runs on its first merge (`_first_merged`)."""
     spec = importlib.util.spec_from_file_location("_heldout_cli", CEVAL / "scripts" / "heldout.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    main = module.main
+
+    def wrapped(argv: list[str] | None = None) -> int:
+        if argv and argv[0] == "verify":
+            with _first_merged():
+                return main(argv)
+        return main(argv)
+
+    module.main = wrapped
     return module
