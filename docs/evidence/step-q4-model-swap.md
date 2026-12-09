@@ -18,7 +18,9 @@ NotFoundError 404 Error code: 404 - {'type': 'error', 'error': {'type': 'not_fou
 See https://platform.claude.com/docs/en/about-claude/model-deprecations'}, ...}
 ```
 
-One attempt, no retry, no usage on the response, so $0.
+Attempts were not logged. The command started and finished within one second (00:07:32 to
+00:07:33 UTC), and `_retry` re-raises at once because the message contains none of its
+retryable tokens. An error response carries no usage, so $0.
 
 The price page still lists Sonnet 4.5 as "retired, except on Amazon Bedrock
 (bedrock-runtime)". That is no way back here: the Bedrock data plane is blocked on this
@@ -76,8 +78,9 @@ that dropping a real thinking block from the replayed assistant turn, as `eval/p
 already does, is accepted on the next turn with a `tool_result`. So the multi-turn runner loop
 needed no change.
 
-In the validation below, all 13 judge calls returned `score` on the first attempt: 13
-requests, no retry.
+In the validation below, the captured output (a scratch file, not committed) logs 13
+`POST https://api.anthropic.com/v1/messages` requests for 13 batches, so no batch needed the
+retry; any extra attempt would have logged another request. `no_verdict` is 0.
 
 ## 4. In-sample judge agreement
 
@@ -146,18 +149,19 @@ project virtualenv's interpreter.
 | 2026-12-09 00:10:32 | `$PY scripts/check_bridge.py --provider anthropic --verbose` | 0 (33 of 33) | no | 0.001272 | measured (usage assertion) |
 | **total** | | | | **0.676744** | |
 
+Deviation: the plan said to run `check_bridge.py` once, but the plain run's output (the summary line only) could not satisfy its Verify, so it was run a second time with `--verbose`; seed 9001 was reseeded twice.
+
 `validate_judge.py` ran once for `agreement-sonnet-5-5.json`, exited 0, and was never passed
-`--overwrite`. `check_bridge.py` ran twice because the first run, without `--verbose`, prints
-only the summary line, which names neither the provider assertion nor the cost.
+`--overwrite`.
 
 ## 8. Caveats
 
 - Older commits of `rubric/validation/agreement.json` contain absolute home-directory paths in
   their injected rows. They stay in the public history; the renamed file has repo-relative
   paths, and history was not rewritten.
-- The judge and the runner are now the same model, `claude-sonnet-5-5`. Every recorded run was
-  Sonnet 4.5 judged by Sonnet 4.5 as well, so this is not new, but a model grading its own
-  output shares its blind spots. `rubric/judge.py`'s docstring still says "a different model
+- The judge and the runner are now the same model, `claude-sonnet-5-5`. No Sonnet 5.5 runs are
+  recorded yet; every recorded Sonnet run was Sonnet 4.5 judged by Sonnet 4.5, so this is not
+  new, but a model grading its own output shares its blind spots. `rubric/judge.py`'s docstring still says "a different model
   from the runner": the file is frozen byte for byte, so the caveat lives here and in
   `rubric/rubric.md`.
 - `scripts/check_sweeps.py --seed` compares only runs stored under `config.RUNNER`. Until
