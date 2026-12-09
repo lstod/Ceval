@@ -13,8 +13,10 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import os
+import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -99,13 +101,21 @@ class Runs:
             for name in ("calls.json", "transcript.json", "legs.json", "sandbox.json"):
                 (path / name).write_text("{}")
 
-    def both(self, headline=(15, 15), guards: dict | None = None, label_b="pr-base", label_v="pr-head") -> None:
+    def both(self, headline=(15, 15), guards: dict | None = None, label_b="pr-base", label_v="pr-head", **meta) -> None:
         base, var = {}, {}
         base[HEADLINE], var[HEADLINE] = values(*headline)
         for g in GUARDS:
             base[g], var[g] = values(*(guards or {}).get(g, (15, 15)))
-        self.arm(label_b, base)
-        self.arm(label_v, var)
+        self.arm(label_b, base, **meta)
+        self.arm(label_v, var, **meta)
+
+    def edit(self, label: str, seed: int, drop: tuple[str, ...] = (), **changes) -> None:
+        path = self.path(label, seed) / "run.json"
+        run = json.loads(path.read_text())
+        run.update(changes)
+        for key in drop:
+            run.pop(key, None)
+        path.write_text(json.dumps(run))
 
     def run(self, *extra: str, label_b="pr-base", label_v="pr-head") -> tuple[int, dict]:
         out = self.root / "out" / "decision.json"
@@ -425,3 +435,406 @@ def test_ac15_no_absolute_paths_from_exceptions(runs):
     assert code == 2
     assert any(r.startswith("runs_scored: variant seed 9001:") for r in d["reasons"])
     no_absolute_paths(d)
+
+
+# -- a Ceval repository with a bare origin ------------------------------------------------
+
+GIT_ENV = {
+    "GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@example.invalid",
+    "GIT_COMMITTER_NAME": "test", "GIT_COMMITTER_EMAIL": "test@example.invalid",
+    "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+}
+LATER = "2999-01-01T00:00:00+00:00"
+
+
+def git(repo: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", "-C", str(repo), "-c", "commit.gpgSign=false", "-c", "tag.gpgSign=false", *args],
+        capture_output=True, text=True, env={**os.environ, **GIT_ENV}, check=True,
+    )
+    return done.stdout.strip()
+
+
+class Repo:
+    """A Ceval-shaped repository holding eval/prereg.yaml, pushed to a bare origin."""
+
+    def __init__(self, root: Path, prereg: str | None = None):
+        self.origin = root / "origin.git"
+        self.path = root / "ceval"
+        root.mkdir(parents=True, exist_ok=True)
+        git(root, "init", "-q", "--bare", str(self.origin))
+        git(root, "init", "-q", "-b", "main", str(self.path))
+        git(self.path, "remote", "add", "origin", str(self.origin))
+        self.rule_commit = self.commit("register the rule", {"eval/prereg.yaml": prereg or PREREG_TEXT})
+        self.push("main")
+
+    def commit(self, message: str, files: dict[str, str]) -> str:
+        for name, text in files.items():
+            path = self.path / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+            git(self.path, "add", name)
+        git(self.path, "commit", "-q", "-m", message)
+        return git(self.path, "rev-parse", "HEAD")
+
+    def tag(self, name: str = "ceval-prereg", ref: str = "HEAD", annotated: bool = True, push: bool = True,
+            force: bool = False) -> None:
+        args = ["tag", *(["-a", "-m", f"rule {name}"] if annotated else []), *(["-f"] if force else []), name, ref]
+        git(self.path, *args)
+        if push:
+            git(self.path, "push", "-q", *(["-f"] if force else []), "origin", f"refs/tags/{name}")
+
+    def push(self, branch: str = "main") -> None:
+        git(self.path, "push", "-q", "origin", branch)
+        git(self.path, "fetch", "-q", "origin")
+
+    def rev(self, ref: str) -> str:
+        return git(self.path, "rev-parse", ref)
+
+
+PREREG_TEXT = (ROOT / "eval" / "prereg.yaml").read_text()
+
+
+@pytest.fixture
+def repo(tmp_path):
+    return Repo(tmp_path / "git")
+
+
+@pytest.fixture
+def real_runs(tmp_path, monkeypatch, decide, repo):
+    """Synthetic runs, with the real prereg checks pointed at the scratch repository."""
+    real = decide.check_prereg
+    r = Runs(tmp_path, monkeypatch, decide)
+    monkeypatch.setattr(decide, "check_prereg", real)
+    monkeypatch.setattr(decide, "REPO", repo.path)
+    return r
+
+
+def prereg_reasons(d: dict) -> list[str]:
+    return [r for r in d["reasons"] if r.startswith("prereg_from_tag:")]
+
+
+# -- AC-11 --------------------------------------------------------------------------------
+
+
+def test_ac11_annotated_tag_on_origin_passes(real_runs, repo, decide):
+    """AC-11: an annotated tag pushed to a bare origin passes, matched on the peeled ^{} line."""
+    repo.tag()
+    listed = git(repo.path, "ls-remote", "--tags", "origin")
+    refs = {line.split("\t")[1]: line.split("\t")[0] for line in listed.splitlines()}
+    assert refs["refs/tags/ceval-prereg"] == repo.rev("ceval-prereg")
+    assert refs["refs/tags/ceval-prereg^{}"] == repo.rev("ceval-prereg^{commit}")
+    assert refs["refs/tags/ceval-prereg"] != refs["refs/tags/ceval-prereg^{}"]
+
+    pre = decide.check_prereg(repo.path, "HEAD", None, None)
+    assert pre.failures == []
+    assert pre.info["matched_on"] == "refs/tags/ceval-prereg^{}"
+    assert pre.info["tag_commit"] == repo.rule_commit
+
+    real_runs.both(started_at=LATER)
+    code, d = real_runs.run(
+        "--expect-prereg-tag-commit", repo.rule_commit,
+        "--expect-prereg-blob", repo.rev("ceval-prereg:eval/prereg.yaml"),
+    )
+    assert code == 0, d["reasons"]
+    assert d["prereg"]["tag_commit"] == repo.rule_commit and d["prereg"]["blob"] == repo.rev("HEAD:eval/prereg.yaml")
+    assert d["prereg"]["sha256"] == hashlib.sha256(PREREG_TEXT.encode()).hexdigest()
+    assert d["prereg"]["tagger_date"]
+
+
+def test_ac11_lightweight_tag_fails(real_runs, repo):
+    """AC-11: a lightweight tag fails prereg_from_tag with exit 2."""
+    repo.tag(annotated=False)
+    real_runs.both(started_at=LATER)
+    code, d = real_runs.run()
+    assert code == 2 and any("lightweight" in r for r in prereg_reasons(d))
+
+
+def test_ac11_tag_missing_locally_fails(real_runs, repo):
+    """AC-11: a tag on origin but missing locally fails with exit 2."""
+    repo.tag()
+    git(repo.path, "tag", "-d", "ceval-prereg")
+    real_runs.both(started_at=LATER)
+    code, d = real_runs.run()
+    assert code == 2 and any("missing locally" in r for r in prereg_reasons(d))
+
+
+def test_ac11_tag_missing_on_origin_fails(real_runs, repo):
+    """AC-11: a local annotated tag never pushed fails with exit 2."""
+    repo.tag(push=False)
+    real_runs.both(started_at=LATER)
+    code, d = real_runs.run()
+    assert code == 2 and any("missing on origin" in r for r in prereg_reasons(d))
+
+
+def test_ac11_local_and_origin_differ_fails(real_runs, repo):
+    """AC-11: local and origin annotated tags peeling to different commits fail with exit 2."""
+    repo.tag()
+    repo.commit("unrelated", {"README.md": "x\n"})
+    repo.tag(force=True, push=False)
+    real_runs.both(started_at=LATER)
+    code, d = real_runs.run()
+    assert code == 2 and any("on origin (refs/tags/ceval-prereg^{})" in r for r in prereg_reasons(d))
+
+
+def test_ac11_blob_differs_fails(real_runs, repo):
+    """AC-11: a ref whose prereg.yaml is not the tag's blob fails with exit 2."""
+    repo.tag()
+    repo.commit("loosen the rule", {"eval/prereg.yaml": PREREG_TEXT + "# edited after the tag\n"})
+    real_runs.both(started_at=LATER)
+    code, d = real_runs.run()
+    assert code == 2 and any("but tag ceval-prereg holds" in r for r in prereg_reasons(d))
+
+
+def test_ac11_tag_not_ancestor_fails(real_runs, repo):
+    """AC-11: a tag commit that is not an ancestor of the ref fails with exit 2, with the same blob."""
+    repo.commit("after the rule", {"README.md": "x\n"})
+    repo.tag()
+    real_runs.both(started_at=LATER)
+    code, d = real_runs.run("--ceval-ref", repo.rule_commit)
+    assert code == 2 and any("is not an ancestor of" in r for r in prereg_reasons(d))
+
+
+@pytest.mark.parametrize("which", ["commit", "blob"])
+def test_ac11_expected_pin_mismatch_fails(real_runs, repo, which):
+    """AC-11: an --expect-prereg-tag-commit or --expect-prereg-blob that differs fails with exit 2."""
+    repo.tag()
+    real_runs.both(started_at=LATER)
+    commit = "0" * 40 if which == "commit" else repo.rule_commit
+    blob = "0" * 40 if which == "blob" else repo.rev("ceval-prereg:eval/prereg.yaml")
+    code, d = real_runs.run("--expect-prereg-tag-commit", commit, "--expect-prereg-blob", blob)
+    assert code == 2 and any("but the pin expects" in r for r in prereg_reasons(d))
+
+
+def test_ac11_run_before_tag_fails_runs_after_prereg(real_runs, repo):
+    """AC-11: a run whose started_at precedes the tagger date fails runs_after_prereg with exit 2."""
+    repo.tag()
+    real_runs.both(started_at=LATER)
+    real_runs.edit("pr-head", 9004, started_at="2000-01-01T00:00:00+00:00")
+    code, d = real_runs.run()
+    assert code == 2 and not prereg_reasons(d)
+    assert [r for r in d["reasons"] if r.startswith("runs_after_prereg: variant seed 9004: started 2000-01-01")]
+
+
+def test_ac11_version_two_needs_its_own_tag(real_runs, repo, tmp_path):
+    """AC-11: version 2 is read as tag ceval-prereg-v2; the version-1 tag does not stand in for it."""
+    v2 = PREREG_TEXT.replace("version: 1\n", "version: 2\n").replace("tag: ceval-prereg ", "tag: ceval-prereg-v2 ")
+    repo.commit("version 2", {"eval/prereg.yaml": v2})
+    repo.tag("ceval-prereg")
+    real_runs.both(started_at=LATER)
+    code, d = real_runs.run()
+    assert code == 2 and any("tag ceval-prereg-v2 is missing locally" in r for r in prereg_reasons(d))
+
+
+# -- AC-14 --------------------------------------------------------------------------------
+
+
+def integrity(d: dict, check: str) -> list[dict]:
+    return [e for e in d["integrity"] if e["check"] == check and not e["ok"]]
+
+
+def test_ac14_prereg_from_tag(runs, decide, monkeypatch):
+    """AC-14: a failed prereg check is exit 2 with prereg_from_tag named."""
+    def failing(repo, ref, commit, blob):
+        return decide.Prereg(rule=RULE, info={"tagger_date": TAGGED}, failures=["tag ceval-prereg is missing on origin"])
+
+    monkeypatch.setattr(decide, "check_prereg", failing)
+    runs.both()
+    code, d = runs.run()
+    assert code == 2 and "prereg_from_tag: tag ceval-prereg is missing on origin" in d["reasons"]
+
+
+def test_ac14_prereg_unreadable(runs, decide, monkeypatch):
+    """AC-14: no readable prereg at the ref is exit 2 with prereg_from_tag, and nothing is scored."""
+    monkeypatch.setattr(decide, "check_prereg", lambda *a: decide.Prereg(failures=["no eval/prereg.yaml at HEAD"]))
+    code, d = runs.run()
+    assert code == 2 and d["reasons"] == ["prereg_from_tag: no eval/prereg.yaml at HEAD"] and d["arms"] is None
+
+
+def test_ac14_runs_after_prereg(runs, decide, monkeypatch):
+    """AC-14: a run that started before the tag names the check, the arm and the seed."""
+    runs.both()
+    runs.edit("pr-base", 9007, started_at="2026-12-08T11:59:59+00:00")
+    runs.edit("pr-head", 9008, drop=("started_at",))
+    code, d = runs.run()
+    assert code == 2
+    assert any(r.startswith("runs_after_prereg: baseline seed 9007: started 2026-12-08T11:59:59") for r in d["reasons"])
+    assert "runs_after_prereg: variant seed 9008: run.json has no started_at" in d["reasons"]
+
+
+def test_ac14_seeds_persisted(runs):
+    """AC-14: a missing run file names the arm, the seed and the file."""
+    runs.both()
+    (runs.path("pr-head", 9005) / "legs.json").unlink()
+    code, d = runs.run()
+    assert code == 2 and "seeds_persisted: variant missing 9005 (legs.json)" in d["reasons"]
+
+
+def test_ac14_seeds_persisted_whole_arm(runs):
+    """AC-14: an arm with no runs at all reads as the spec's retired-model example."""
+    cols = {HEADLINE: [True] * 15, **{g: [True] * 15 for g in GUARDS}}
+    runs.arm("pr-head", cols)
+    code, d = runs.run("--sweep-status", "1")
+    assert code == 2
+    assert "seeds_persisted: baseline missing 9001..9015" in d["reasons"]
+    assert "sweep_exited_zero: sweep exited 1" in d["reasons"]
+
+
+def test_ac14_sweep_exited_zero_with_log(runs, tmp_path):
+    """AC-14: a non-zero sweep status fails, and --sweep-log adds the log's first FAILED line."""
+    runs.both()
+    log = tmp_path / "sweep.log"
+    log.write_text(
+        "bizdata: reading as service principal ceval-reviewer\nsweep started 2026-12-08T13:00:00+00:00\n"
+        "  FAILED  [1/30] pr-base/triage/9001: NotFoundError: model: claude-sonnet-5-5\n"
+        "  FAILED  [2/30] pr-head/triage/9001: NotFoundError: model: claude-sonnet-5-5\n"
+    )
+    code, d = runs.run("--sweep-status", "1", "--sweep-log", str(log))
+    assert code == 2
+    assert "sweep_exited_zero: sweep exited 1" in d["reasons"]
+    assert d["reasons"][-1] == "sweep log: FAILED  [1/30] pr-base/triage/9001: NotFoundError: model: claude-sonnet-5-5"
+
+
+def test_ac14_runs_scored(runs):
+    """AC-14: a run the rubric cannot score names the arm and the seed."""
+    runs.both()
+    runs.edit("pr-base", 9003, _raise="calls.json is not a ledger")
+    code, d = runs.run()
+    assert code == 2
+    assert "runs_scored: baseline seed 9003: RuntimeError: calls.json is not a ledger" in d["reasons"]
+
+
+def test_ac14_model_matches(runs):
+    """AC-14: a run on another model names the arm, the seed and both ids."""
+    runs.both()
+    runs.edit("pr-head", 9002, model="claude-haiku-4-5-20251001")
+    code, d = runs.run()
+    assert code == 2
+    assert any(r.startswith("model_matches: variant seed 9002: model 'claude-haiku-4-5-20251001'") for r in d["reasons"])
+
+
+def test_ac14_mode_shape_match_serial(runs):
+    """AC-14: a run with shape serial fails mode_shape_match, naming the arm and seed."""
+    runs.both()
+    runs.edit("pr-head", 9006, shape="serial")
+    code, d = runs.run()
+    assert code == 2 and any(r.startswith("mode_shape_match: variant seed 9006:") for r in d["reasons"])
+
+
+def test_ac14_mode_shape_match_mode(runs):
+    """AC-14: a deep run where triage is registered fails mode_shape_match."""
+    runs.both()
+    runs.edit("pr-base", 9010, mode="deep")
+    code, d = runs.run()
+    assert code == 2 and any(r.startswith("mode_shape_match: baseline seed 9010:") for r in d["reasons"])
+
+
+def test_ac14_missing_shape_reads_as_fanout(runs):
+    """AC-14: a run.json with no shape key, as the stored Sonnet 4.5 runs have, passes mode_shape_match."""
+    runs.both()
+    for seed in SEEDS:
+        runs.edit("pr-base", seed, drop=("shape",))
+    runs.edit("pr-head", 9001, shape=None)
+    code, d = runs.run()
+    assert code == 0 and not integrity(d, "mode_shape_match")
+
+
+def test_ac14_one_prompt_per_arm(runs):
+    """AC-14: two different system prompts in one arm fail one_prompt_per_arm, and the odd one arm_prompt_matches."""
+    runs.both()
+    (runs.path("pr-head", 9011) / "system-prompt.md").write_text("another prompt")
+    code, d = runs.run()
+    assert code == 2
+    assert "one_prompt_per_arm: variant 2 different system prompts in one arm" in d["reasons"]
+    assert any(r.startswith("arm_prompt_matches: variant seed 9011:") for r in d["reasons"])
+    assert d["arms"]["variant"]["prompt_sha256"] is None
+
+
+def test_ac14_arm_prompt_matches(runs):
+    """AC-14: one prompt per arm that is not the prompt rebuilt now fails arm_prompt_matches for every seed."""
+    runs.both()
+    for seed in SEEDS:
+        (runs.path("pr-base", seed) / "system-prompt.md").write_text("a stale prompt")
+    code, d = runs.run()
+    assert code == 2 and not integrity(d, "one_prompt_per_arm")
+    (entry,) = integrity(d, "arm_prompt_matches")
+    assert entry["arm"] == "baseline" and "seed 9001:" in entry["detail"] and "seed 9015:" in entry["detail"]
+
+
+def test_ac14_headline_scorable(runs):
+    """AC-14: a headline n below 15 names headline_scorable and the uncounted seeds."""
+    base = {HEADLINE: [None, None] + [True] * 13, **{g: [True] * 15 for g in GUARDS}}
+    runs.arm("pr-base", base)
+    runs.arm("pr-head", base)
+    code, d = runs.run()
+    assert code == 2
+    assert "headline_scorable: headline n = 13, not 15: neither arm scored it on seed 9001..9002" in d["reasons"]
+
+
+class CI:
+    """--ci inputs: an overlay of all four files for the head arm, and the expected shas."""
+
+    def __init__(self, runs: Runs, decide):
+        self.runs = runs
+        files = decide.arm_files("pr-base")
+        files = {p: b + f"\nhead edit to {p}\n".encode() for p, b in files.items()}
+        decide.sfs.write_overlay(files, config.VARIANTS_DIR / "pr-head")
+        self.base_sha = decide.sfs.files_sha(decide.sfs.from_dir(config.BIZDATA_ROOT))
+        self.head_sha = decide.sfs.files_sha(files)
+
+    def args(self, base=None, head=None) -> list[str]:
+        return [
+            "--ci", "--key", "e" * 64, "--expect-prereg-tag-commit", "a" * 40, "--expect-prereg-blob", "c" * 40,
+            "--expect-files-sha", f"baseline={base or self.base_sha}",
+            "--expect-files-sha", f"variant={head or self.head_sha}",
+        ]
+
+
+def test_ac14_arm_files_match_expected_passes(runs, decide):
+    """AC-14: under --ci, the base arm on BizData's files and the head arm on an overlay of all four pass."""
+    ci = CI(runs, decide)
+    runs.both()
+    code, d = runs.run(*ci.args())
+    assert code == 0, d["reasons"]
+    assert d["arms"]["baseline"]["files_sha"] == ci.base_sha and d["arms"]["variant"]["files_sha"] == ci.head_sha
+    assert d["arms"]["variant"]["overridden_skills"] == [
+        "assemble-delivery-pack", "house-format", "scope-escalation", "house-format/assets/self-check.md",
+    ]
+    assert [e["ok"] for e in d["integrity"] if e["check"] == "arm_files_match_expected"] == [True, True]
+
+
+@pytest.mark.parametrize("arm", ["baseline", "variant"])
+def test_ac14_arm_files_match_expected_wrong_sha(runs, decide, arm):
+    """AC-14: under --ci, a files sha other than the expected one names the check and the arm."""
+    ci = CI(runs, decide)
+    runs.both()
+    code, d = runs.run(*ci.args(**{"base" if arm == "baseline" else "head": "f" * 64}))
+    assert code == 2
+    assert any(r.startswith(f"arm_files_match_expected: {arm} ") and "f" * 64 in r for r in d["reasons"])
+
+
+def test_ac14_arm_files_match_expected_partial_overlay(runs, decide):
+    """AC-14: under --ci, a head overlay that lacks one of the four files fails."""
+    ci = CI(runs, decide)
+    (config.VARIANTS_DIR / "pr-head" / "house-format" / "assets" / "self-check.md").unlink()
+    runs.both()
+    code, d = runs.run(*ci.args())
+    assert code == 2
+    assert any(r.startswith("arm_files_match_expected: variant the overlay does not hold all four files") for r in d["reasons"])
+
+
+def test_ac14_arm_files_match_expected_baseline_overridden(runs, decide):
+    """AC-14: under --ci, a baseline run that recorded an overridden Skill fails, naming the seed."""
+    ci = CI(runs, decide)
+    runs.both()
+    runs.edit("pr-base", 9012, overridden_skills=["house-format"])
+    code, d = runs.run(*ci.args())
+    assert code == 2
+    assert "arm_files_match_expected: baseline overridden_skills is not [] on seeds 9012" in d["reasons"]
+
+
+def test_ac14_ci_requires_its_inputs(runs):
+    """AC-14: --ci without the expected shas is a setup failure (exit 3), not a quiet pass."""
+    runs.both()
+    code, d = runs.run("--ci")
+    assert code == 3 and d["outcome"] == "setup_failure" and "--ci needs" in d["reasons"][0]
