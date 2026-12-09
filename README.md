@@ -234,8 +234,9 @@ from 80%. Three things limit what the row says:
   16 natural pairs alone the judge caught 4/5 fails and left 10/11 passes alone.
 
 The pass class is short of the floor of 12 pairs: class floor not met after consensus, with 11
-passes, and nothing was topped up. One call crashed twice inside the frozen judge, on the
-malformed tool input the caveat above describes, so its one pair counts as a judge error.
+passes, and nothing was topped up. One call crashed twice inside the frozen judge: both times
+the model sent the `score` tool's `verdicts` as a JSON string rather than a list, which the
+judge cannot read, so the call's one pair counts as a judge error.
 Full account: [`docs/evidence/step-6-judge-heldout.md`](docs/evidence/step-6-judge-heldout.md).
 
 Validating it found four bugs, and **two were in the validation harness rather than the
@@ -406,8 +407,9 @@ needs the AWS-hosted server up and the plugin reinstalled.
 
 ## Cost
 
-Measured, not estimated. Every figure below is from `scorecard/scorecard.md`, which totals the
-usage recorded on each run rather than an estimate written by hand.
+The sweep rows are measured: they come from `scorecard/scorecard.md`, which totals the usage
+recorded on each run rather than an estimate written by hand. Rows marked `~` are approximate,
+and the held-out labellers row is an estimate, not a bill (see below the table).
 
 | | runs | USD |
 |---|---|---|
