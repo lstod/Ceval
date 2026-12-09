@@ -230,3 +230,70 @@ def test_list_identical_to_the_first_freeze(monkeypatch, first_judge, name):
 def test_list_identical_with_a_passed_string(monkeypatch, first_judge):
     inputs = [{"verdicts": [item(CRITERIA[0], "false")]}]
     assert outcome(monkeypatch, inputs) == outcome(monkeypatch, inputs, first_judge)
+
+
+# --- AC-3: heldout's re-read of a stored reply agrees with judge() -------------------------------
+
+SHAPES = {
+    "valid_list": "list", "empty_list": "list", "missing_key": "missing", "unknown_criterion": "list",
+    "missing_fields": "list", "non_dict_item": "list",
+    "string": "string", "h025": "bad_string", "json_object": "bad_string", "json_number": "bad_string",
+    "json_null": "bad_string", "json_string": "bad_string", "non_object_item": "bad_string",
+    "passed_string": "bad_string", "passed_zero": "bad_string", "passed_missing": "bad_string",
+    "criterion_not_string": "bad_string", "reason_not_string": "bad_string", "quotation_missing": "bad_string",
+    "raw_dict": "other", "raw_number": "other", "raw_bool": "other", "raw_null": "other",
+    "passed_string_in_a_list": "list",
+}
+# Inputs beyond the AC-2 and AC-3 cases: a duplicated criterion (the last item wins), as a list and
+# as a string, and a reply with no `score` tool use at all.
+REREAD_EXTRA = {
+    "duplicate_in_a_list": [{"verdicts": [item(CRITERIA[0], True), item(CRITERIA[0], False)]}],
+    "duplicate_in_a_string": [{"verdicts": json.dumps([item(CRITERIA[0], False), item(CRITERIA[0], True)])}],
+    "duplicate_across_uses": [{"verdicts": [item(CRITERIA[0], True)]}, {"verdicts": json.dumps([item(CRITERIA[0], False)])}],
+    "no_score_tool_use": [],
+}
+
+
+def test_verdicts_shape_names_every_case():
+    assert set(SHAPES) == set(CASES)
+
+
+@pytest.mark.parametrize("name", list(CASES))
+def test_verdicts_shape_agrees_with_judge(monkeypatch, name):
+    value = tool_input(name)
+    shape = heldout.verdicts_shape(value)
+    assert shape == SHAPES[name]
+    raises = shape in ("bad_string", "other") or (
+        shape == "list" and not all(isinstance(x, dict) for x in value["verdicts"]))
+    assert isinstance(outcome(monkeypatch, [value])[0], str) is raises
+
+
+def _judged(monkeypatch, inputs) -> dict | None:
+    """judge()'s `passed` and `judge_error` per criterion as `score` writes them, or None if it raised."""
+    try:
+        verdicts = run_judge(monkeypatch, inputs)[0]
+    except Exception:  # noqa: BLE001
+        return None
+    return {c: {"passed": v.passed, "judge_error": v.reason == heldout.NO_VERDICT}
+            for c, v in by_criterion(verdicts).items()}
+
+
+@pytest.mark.parametrize("inputs", [[tool_input(n)] for n in CASES] + list(REREAD_EXTRA.values()),
+                         ids=list(CASES) + list(REREAD_EXTRA))
+def test_reread_verdicts_agrees_with_judge(monkeypatch, inputs):
+    judged = _judged(monkeypatch, inputs)
+    if judged is None:
+        with pytest.raises(ValueError):
+            heldout.reread_verdicts(inputs, BATCH)
+    else:
+        assert heldout.reread_verdicts(inputs, BATCH) == judged
+        assert sorted(judged) == sorted(CRITERIA)
+
+
+def test_reread_verdicts_last_item_wins(monkeypatch):
+    read = heldout.reread_verdicts(REREAD_EXTRA["duplicate_in_a_list"], BATCH)
+    assert read[CRITERIA[0]] == {"passed": False, "judge_error": False}
+
+
+def test_reread_verdicts_no_score_tool_use_is_all_sentinels():
+    assert heldout.reread_verdicts([], BATCH) == {c: {"passed": False, "judge_error": True} for c in sorted(CRITERIA)}

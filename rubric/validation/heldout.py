@@ -1533,6 +1533,60 @@ def read_judge_log(which: Freeze = FIRST) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path(which.judge_log).read_text().splitlines() if line.strip()]
 
 
+SCORE_ITEM_STRINGS = ("criterion", "reason", "quotation")
+
+
+def _schema_item(item: Any) -> bool:
+    return (isinstance(item, dict) and isinstance(item.get("passed"), bool)
+            and all(isinstance(item.get(k), str) for k in SCORE_ITEM_STRINGS))
+
+
+def verdicts_shape(value: dict[str, Any]) -> str:
+    """How `judge()`'s parse rule reads one `score` tool use's input: "missing", "list", "string"
+    (decodes to a list of schema-matching objects), "bad_string" (any other string) or "other"."""
+    if "verdicts" not in value:
+        return "missing"
+    raw = value["verdicts"]
+    if isinstance(raw, list):
+        return "list"
+    if not isinstance(raw, str):
+        return "other"
+    try:
+        decoded = json.loads(raw)
+    except ValueError:
+        return "bad_string"
+    if isinstance(decoded, list) and all(_schema_item(item) for item in decoded):
+        return "string"
+    return "bad_string"
+
+
+def reread_verdicts(tool_input: list[dict[str, Any]], batch: str) -> dict[str, dict[str, bool]]:
+    """`judge()`'s reading of one reply's `score` inputs, per criterion of `batch`: `passed` and
+    `judge_error` as `score` writes them. Raises ValueError where `judge()` raises.
+
+    A duplicate of the parse rule rather than a call into it, so a stored reply can be re-read
+    without a provider; a table test pins the two together.
+    """
+    from rubric import judge as judge_mod
+
+    expected = {cid for cid, _ in dict(judge_mod.BATCHES)[batch]}
+    read: dict[str, dict[str, bool]] = {}
+    for value in tool_input:
+        shape = verdicts_shape(value)
+        if shape in ("bad_string", "other"):
+            raise ValueError(f"score verdicts has shape {shape!r}, which judge() does not read")
+        items = json.loads(value["verdicts"]) if shape == "string" else value.get("verdicts", [])
+        for item in items:
+            if not isinstance(item, dict):
+                raise ValueError("score verdicts is a list with an item that is not an object")
+            cid = item.get("criterion", "")
+            if cid not in expected:
+                continue
+            read[cid] = {"passed": bool(item.get("passed")),
+                         "judge_error": str(item.get("reason", "")) == NO_VERDICT}
+    return {cid: read.get(cid, {"passed": False, "judge_error": True}) for cid in sorted(expected)}
+
+
 def score(provider_name: str | None = None) -> dict[str, Any]:
     """Judge each (run, batch) the set needs, once, appending each call as it returns.
 
