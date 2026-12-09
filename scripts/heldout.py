@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Measure the judge on a held-out labelled set, one step per subcommand.
+
+    scripts/heldout.py freeze [--ruling REF]     freeze the judge before any held-out run exists
+    scripts/heldout.py report                    print the result; warn if the judge has moved
+
+Each step prints JSON on success and exits 2 with a one-line reason when it refuses. The
+logic, and the reasons for each refusal, are in rubric/validation/heldout.py.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from rubric.validation import heldout  # noqa: E402
+
+
+def _freeze(args: argparse.Namespace) -> int:
+    print(json.dumps(heldout.freeze(args.ruling)))
+    return 0
+
+
+def _report(_args: argparse.Namespace) -> int:
+    text, warning = heldout.report()
+    print(text)
+    if warning:
+        print(warning, file=sys.stderr)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("freeze", help="write heldout-freeze.json")
+    p.add_argument("--ruling", default=None, help="run-log reference of a gate ruling on missing verdicts")
+    p.set_defaults(handler=_freeze)
+
+    p = sub.add_parser("report", help="print the summary")
+    p.set_defaults(handler=_report)
+
+    args = parser.parse_args(argv)
+    try:
+        return args.handler(args)
+    except heldout.Refused as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
