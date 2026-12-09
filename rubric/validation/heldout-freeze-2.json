@@ -1,0 +1,33 @@
+{
+  "freeze": 2,
+  "judge_sha": "d6b09687c2983949fece6af037d392ddc36a4272afb6e3a1528164b224f62a6e",
+  "judge_model": "claude-sonnet-5-5",
+  "files": [
+    "eval/provider.py",
+    "rubric/judge.py"
+  ],
+  "source": [
+    "rubric.deterministic.Run"
+  ],
+  "frozen_at": "2026-12-09T08:07:38Z",
+  "base_commit": "47061f41e697425adb8e42d2c4a8d3b7b5a6e39e",
+  "branch_base": "26e387029d8cb620064f43b80a50a02cadf16881",
+  "first_freeze": {
+    "path": "rubric/validation/heldout-freeze.json",
+    "commit": "31fadc360710fe8f68a975d943ffb20921d91c50",
+    "judge_sha": "b0ad73508a4196efee0dc9f763718dc579c1192277c1ed912a30d5ed99f9e779",
+    "agreement": "rubric/validation/heldout-agreement.json",
+    "published_in": "efd31fc571239efb222069255865c912c3737120",
+    "figure": "29/32"
+  },
+  "fix_commit": "a9d50ae78dfdebc99750128e349c3c89ac33e55d",
+  "fix_parent_sha": "b0ad73508a4196efee0dc9f763718dc579c1192277c1ed912a30d5ed99f9e779",
+  "ruling": "judge-verdicts-string Gate 1, gate-keeper efe8ab02, 2026-12-09: a narrow, disclosed exception to the judge-heldout non-goal",
+  "statement": "This judge scores the same 32 held-out pairs once. Its figure is reported as measured, whatever it is, beside 29/32 under judge sha b0ad73508a41, and is never re-run.",
+  "planned": {
+    "calls": 26,
+    "usd": "about 1.06-1.10"
+  },
+  "in_sample_no_verdict": 0,
+  "no_verdict_ruling": null
+}
