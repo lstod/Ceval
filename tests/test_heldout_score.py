@@ -17,6 +17,13 @@ from rubric.validation import heldout
 sys.path.insert(0, str(Path(__file__).resolve().parent / "fixtures" / "heldout"))
 import helpers  # noqa: E402
 
+# The shape that crashed T24's call 11: the array sent as a string that is not valid JSON, with a
+# stray `)` after the first object, as in record 2 of heldout-judge-crashes.jsonl.
+GARBLED = (
+    '[{"criterion": "judge.x", "passed": true, "reason": "met", "quotation": "a span"}),'
+    '{"criterion": "judge.y", "passed": true, "reason": "met", "quotation": "a span"}]'
+)
+
 
 class FakeProvider:
     """Answers every criterion in the prompt as passed, except those in `skip`; can fail after N calls."""
@@ -38,8 +45,7 @@ class FakeProvider:
         criteria = re.findall(r"^## (judge\.\S+)$", prompt, re.M)
         verdicts = [{"criterion": c, "passed": True, "reason": "met", "quotation": "a span"}
                     for c in criteria if c not in self.skip]
-        # The shape that crashed T24's call 11: the array sent as a JSON string.
-        payload = json.dumps(verdicts) if call in self.garble else verdicts
+        payload = GARBLED if call in self.garble else verdicts
         return provider.Reply(
             text="", tool_uses=[provider.ToolUse(id="t", name="score", input={"verdicts": payload})],
             usage=provider.Usage(input_tokens=1000, output_tokens=100),

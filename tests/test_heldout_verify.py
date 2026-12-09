@@ -20,6 +20,13 @@ import helpers  # noqa: E402
 # After every fixture audit has finished, whenever the suite runs.
 SCORED_AT = "2030-01-01T00:00:00Z"
 
+# The shape that crashed T24's call 11: the array sent as a string that is not valid JSON, with a
+# stray `)` after the first object, as in record 2 of heldout-judge-crashes.jsonl.
+GARBLED = (
+    '[{"criterion": "judge.x", "passed": true, "reason": "met", "quotation": "a span"}),'
+    '{"criterion": "judge.y", "passed": true, "reason": "met", "quotation": "a span"}]'
+)
+
 
 class FakeProvider:
     name = "fake"
@@ -86,7 +93,7 @@ def write_docs(root: Path, result: dict) -> None:
 
 
 class CrashOnceProvider(FakeProvider):
-    """Sends its first reply's verdicts as a JSON string, the shape that crashed T24's call 11."""
+    """Sends its first reply's verdicts as `GARBLED`, the shape that crashed T24's call 11."""
 
     def __init__(self):
         self.calls = 0
@@ -96,8 +103,7 @@ class CrashOnceProvider(FakeProvider):
         self.calls += 1
         if self.calls == 1:
             use = reply.tool_uses[0]
-            reply.tool_uses[0] = provider.ToolUse(id=use.id, name=use.name,
-                                                  input={"verdicts": json.dumps(use.input["verdicts"])})
+            reply.tool_uses[0] = provider.ToolUse(id=use.id, name=use.name, input={"verdicts": GARBLED})
         return reply
 
 
