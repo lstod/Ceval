@@ -253,8 +253,8 @@ specificity 9/11, and the second `judge crashed on` line above is its own: h-014
 out-of-sample row is the headline alone. Its caveats, as `heldout-agreement-2.json` states them
 ([`docs/evidence/step-6-judge-heldout.md`](docs/evidence/step-6-judge-heldout.md)):
 - re-scored once on the same 32 held-out pairs after a parse fix, judge sha d6b09687c298: the set
-  and its labels were seen before this scoring, so this is the same set seen twice, weaker than a
-  fresh set;
+  and its labels were seen before this scoring, so this is the same set seen twice,
+  weaker than a fresh set;
 - 4 pair(s) differ from the first scoring (h-007, h-014, h-024, h-025); every call in this scoring
   was a new sample, so each difference is attributed to resampling; 0 of them (none) were read
   only because of the parse fix, their new reply having sent verdicts as a string that decoded,
