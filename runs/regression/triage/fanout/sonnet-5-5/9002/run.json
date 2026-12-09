@@ -1,0 +1,43 @@
+{
+  "seed": 9002,
+  "variant": "regression",
+  "mode": "triage",
+  "model": "claude-sonnet-5-5",
+  "provider": "anthropic",
+  "shape": "fanout",
+  "started_at": "2026-12-09T02:03:58.821691+00:00",
+  "turns": 3,
+  "stopped": "triage: union declared",
+  "final_text": "",
+  "declared_union": [
+    4,
+    7,
+    16,
+    17,
+    18,
+    19,
+    22,
+    25,
+    26,
+    29,
+    30
+  ],
+  "elapsed_s": 8.4,
+  "overridden_skills": [
+    "assemble-delivery-pack"
+  ],
+  "usage": {
+    "input_tokens": 17374,
+    "output_tokens": 1099,
+    "cache_read_tokens": 57816,
+    "cache_write_tokens": 0
+  },
+  "leg_usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.05152,
+  "leg_count": 0
+}
