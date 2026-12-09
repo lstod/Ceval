@@ -120,6 +120,42 @@ def test_resolve_model():
         config.resolve_model("claude-3-5-haiku-20241022")
 
 
+def test_runner_reexports_the_one_slug_helper():
+    from eval import runner
+
+    assert runner.model_slug is config.model_slug
+    assert runner.model_slug("claude-sonnet-5-5") == "sonnet-5-5"
+
+
+def test_run_dir_for_sonnet_5_5():
+    from eval.runner import run_dir
+
+    for alias in ("sonnet", "sonnet-5-5"):
+        path = run_dir("baseline", "triage", 9001, config.MODEL_ALIASES[alias])
+        assert path == config.RUNS_DIR / "baseline" / "triage" / "fanout" / "sonnet-5-5" / "9001"
+        assert path.as_posix().endswith("runs/baseline/triage/fanout/sonnet-5-5/9001")
+
+
+def test_stored_run_slugs():
+    """Every stored run already sits where the derived slug would put it."""
+    import json
+
+    validation = config.RUNS_DIR / "_validation"
+    checked = 0
+    for path in sorted(config.RUNS_DIR.rglob("run.json")):
+        if validation in path.parents:
+            continue
+        meta = json.loads(path.read_text())
+        assert path.parent.parent.name == config.model_slug(meta["model"]), path
+        checked += 1
+    assert checked >= 55
+
+    mutated = sorted(validation.rglob("run.json"))
+    assert len(mutated) == 8
+    for path in mutated:
+        assert config.model_slug(json.loads(path.read_text())["model"]) == "sonnet-4-5"
+
+
 def _load_script(name: str):
     spec = importlib.util.spec_from_file_location(f"_script_{name}", ROOT / "scripts" / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
