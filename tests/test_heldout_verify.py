@@ -934,12 +934,12 @@ def finish_second(root: Path, fake: helpers.Fake | None = None) -> None:
     helpers.commit(root, "second docs", heldout.README, heldout.RUBRIC_MD, heldout.EVIDENCE)
 
 
-def _second_stage(root: Path, fake: helpers.Fake | None = None) -> Path:
+def _second_stage(root: Path, fake: helpers.Fake | None = None, crash: bool = False) -> Path:
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(heldout, "ROOT", root)
         mp.setattr(heldout, "JUDGE_ROOT", root)
         helpers.stage(root, labelled=True)
-        finish(root)
+        finish(root, crash=crash)
         helpers.stage_second(root, mp)
         finish_second(root, fake)
     return root
@@ -1072,3 +1072,249 @@ def test_second_branch_base_not_after_the_first_merge(second, capsys):
     _edit_json(second, heldout.FREEZE_2, lambda d: d.update(branch_base=heldout.FIRST_BASE))
     err = _fails(capsys, "order:")
     assert "branch_base" in err
+
+
+@pytest.fixture(scope="module")
+def passing_second_crashed(tmp_path_factory):
+    return _second_stage(tmp_path_factory.mktemp("verify-second-crashed") / "repo",
+                         helpers.Fake(sends={1: "garbled"}), crash=True)
+
+
+@pytest.fixture
+def second_crashed(passing_second_crashed, tmp_path, monkeypatch):
+    return _copy_second(passing_second_crashed, tmp_path, monkeypatch)
+
+
+def _rows2(root: Path) -> list[dict]:
+    return [json.loads(line) for line in (root / heldout.JUDGE_LOG_2).read_text().splitlines()]
+
+
+def _write_rows2(root: Path, rows: list[dict]) -> None:
+    (root / heldout.JUDGE_LOG_2).write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def test_second_crashed_fixture_has_one_resampled_crash(second_crashed):
+    records = [json.loads(line) for line in (second_crashed / heldout.CRASHES_2).read_text().splitlines()]
+    assert len(records) == 1 and records[0]["backfilled"] is False
+    assert heldout.verdicts_shape(records[0]["tool_input"][0]) == "bad_string"
+    assert heldout.check_second_logs(heldout.frozen(heldout.SECOND)) is None
+
+
+def test_second_freeze_without_logs_fails_at_second_logs(second, capsys):
+    helpers.git(second, "reset", "-q", "--hard", heldout.resolve(heldout.FREEZE_2))
+    err = _fails(capsys, "second logs:")
+    assert f"{heldout.JUDGE_LOG_2} does not exist" in err
+
+
+def test_second_log_row_with_the_first_sha(second, capsys):
+    rows = _rows2(second)
+    rows[0]["judge_sha"] = heldout.frozen(heldout.FIRST)["judge_sha"]
+    _write_rows2(second, rows)
+    err = _fails(capsys, "second logs:")
+    assert "not the second" in err
+
+
+def test_second_log_missing_a_pair(second, capsys):
+    _write_rows2(second, _rows2(second)[:-1])
+    err = _fails(capsys, "second logs:")
+    assert "has no row for" in err
+
+
+def test_second_log_row_judging_a_pair_twice(second, capsys):
+    rows = _rows2(second)
+    rows[1]["verdicts"] = rows[1]["verdicts"] + rows[0]["verdicts"]
+    _write_rows2(second, rows)
+    err = _fails(capsys, "second logs:")
+    assert "does not judge each pair of the set once" in err
+
+
+def test_second_log_row_without_its_tool_input(second, capsys):
+    rows = _rows2(second)
+    rows[2]["tool_input"] = None
+    _write_rows2(second, rows)
+    err = _fails(capsys, "second logs:")
+    assert "has no stored tool_input" in err
+
+
+def test_second_log_crashed_row_with_a_tool_input(second, capsys):
+    rows = _rows2(second)
+    rows[0]["crashed"] = True
+    _write_rows2(second, rows)
+    err = _fails(capsys, "second logs:")
+    assert "is a crashed row with a tool_input" in err
+
+
+def test_second_log_row_disagrees_with_its_tool_input(second, capsys):
+    rows = _rows2(second)
+    rows[0]["verdicts"][0]["passed"] = not rows[0]["verdicts"][0]["passed"]
+    _write_rows2(second, rows)
+    err = _fails(capsys, "second logs:")
+    assert "but its stored tool_input gives" in err
+
+
+@pytest.mark.parametrize("value, shape", [(helpers.GARBLED, "bad_string"), (7, "other")])
+def test_second_log_unreadable_shape_on_a_row_not_crashed(second, capsys, value, shape):
+    rows = _rows2(second)
+    rows[0]["tool_input"][0]["verdicts"] = value
+    _write_rows2(second, rows)
+    err = _fails(capsys, "second logs:")
+    assert f"stores a {shape!r} verdicts shape" in err
+
+
+def test_second_log_text_only_row_passes_step_13(second):
+    rows = _rows2(second)
+    rows[0]["tool_input"] = []
+    for v in rows[0]["verdicts"]:
+        v.update(passed=False, judge_error=True)
+    _write_rows2(second, rows)
+    assert heldout.check_second_logs(heldout.frozen(heldout.SECOND)) is None
+
+
+def test_second_backfilled_record(second_crashed, capsys):
+    target = second_crashed / heldout.CRASHES_2
+    records = [json.loads(line) for line in target.read_text().splitlines()]
+    records[0]["backfilled"] = True
+    target.write_text("".join(json.dumps(r) + "\n" for r in records))
+    err = _fails(capsys, "second logs:")
+    assert "has a backfilled record" in err
+
+
+@pytest.mark.parametrize("change", [
+    lambda d: d["judge_vs"]["consensus"]["agreement"].update(k=0),
+    lambda d: d["rescore"].update(attributed={"resampling": 99}),
+    lambda d: d["rescore"].update(decoded_string_calls=5),
+    lambda d: d["cost"].update(spent_by_this_scoring_usd=0.0),
+    lambda d: d["caveats"].pop(),
+])
+def test_second_agreement_differs_from_its_recomputation(second, capsys, change):
+    _edit_json(second, heldout.AGREEMENT_2, change)
+    _fails(capsys, "second agreement:")
+
+
+def test_second_agreement_flags_recomputed_from_tool_input(second, capsys):
+    rows = _rows2(second)
+    rows[0]["tool_input"][0]["verdicts"] = json.dumps(rows[0]["tool_input"][0]["verdicts"])
+    _write_rows2(second, rows)
+    err = _fails(capsys, "second agreement:")
+    assert "differs from its recomputation" in err
+
+
+def test_second_branch_path_outside_the_list(second, capsys):
+    (second / "docs").mkdir(exist_ok=True)
+    (second / "docs" / "notes.md").write_text("notes\n")
+    helpers.commit(second, "notes", "docs/notes.md")
+    err = _fails(capsys, "branch paths:")
+    assert "docs/notes.md is outside" in err
+
+
+def test_second_runs_addition_on_the_branch(second, capsys):
+    added = "runs/triage/fanout/sonnet-5-5/9999/notes.json"
+    (second / added).parent.mkdir(parents=True, exist_ok=True)
+    (second / added).write_text("{}\n")
+    helpers.commit(second, "a run", added)
+    err = _fails(capsys, "branch paths:")
+    assert f"{added} is outside" in err
+
+
+def test_second_tip_stops_at_the_merge_that_brought_the_freeze_in(second):
+    tip = helpers.git(second, "rev-parse", "HEAD")
+    helpers.git(second, "checkout", "-q", "main")
+    helpers.git(second, "merge", "-q", "--no-ff", "-m", "merge judge-verdicts-string", "judge-verdicts-string")
+    (second / "docs").mkdir(exist_ok=True)
+    (second / "docs" / "later.md").write_text("a later change on main\n")
+    helpers.commit(second, "later", "docs/later.md")
+    assert heldout.second_tip() == tip
+    assert heldout.check_branch_paths(heldout.frozen(heldout.SECOND)) is None
+
+
+def test_second_records_closed_log_and_agreement_edited_later(second, capsys):
+    (second / heldout.JUDGE_LOG_2).write_text("".join(
+        json.dumps(r, separators=(",", ":")) + "\n" for r in _rows2(second)))
+    _edit_json(second, heldout.AGREEMENT_2, lambda d: d.update(computed_at="2031-01-01T00:00:00Z"))
+    helpers.commit(second, "edit both", heldout.JUDGE_LOG_2, heldout.AGREEMENT_2)
+    err = _fails(capsys, "second records:")
+    assert "touches a second-freeze record after the agreement commit" in err
+
+
+def test_second_records_closed_row_appended_after_the_agreement(second, capsys):
+    rows = _rows2(second)
+    _write_rows2(second, rows + [rows[0]])
+    helpers.commit(second, "append", heldout.JUDGE_LOG_2)
+    assert helpers.cli().main(["verify"]) == 1
+    assert capsys.readouterr().err.startswith("verify failed: second logs:")
+    with pytest.raises(heldout.CheckFailed, match="second records: commit [0-9a-f]{12} touches a second-freeze record"):
+        heldout.check_second_records()
+
+
+def test_second_records_closed_log_line_rewritten_before_the_agreement(second, capsys):
+    old = helpers.git(second, "rev-parse", "HEAD")
+    helpers.git(second, "reset", "-q", "--hard", heldout.resolve(heldout.FREEZE_2))
+    helpers.git(second, "checkout", old, "--", heldout.JUDGE_LOG_2)
+    rows = _rows2(second)
+    first = [dict(rows[0], cost_usd=1.0)] + rows[1:]
+    _write_rows2(second, first)
+    helpers.commit(second, "second judge", heldout.JUDGE_LOG_2)
+    _write_rows2(second, rows)
+    helpers.commit(second, "rewrite a line", heldout.JUDGE_LOG_2)
+    helpers.git(second, "checkout", old, "--", heldout.AGREEMENT_2)
+    helpers.commit(second, "second agreement", heldout.AGREEMENT_2)
+    helpers.git(second, "checkout", old, "--", heldout.README, heldout.RUBRIC_MD, heldout.EVIDENCE)
+    helpers.commit(second, "second docs", heldout.README, heldout.RUBRIC_MD, heldout.EVIDENCE)
+    err = _fails(capsys, "second records:")
+    assert f"rewrites {heldout.JUDGE_LOG_2} instead of appending to it" in err
+
+
+def test_second_records_closed_agreement_added_twice(second, capsys):
+    helpers.git(second, "rm", "-q", heldout.AGREEMENT_2)
+    helpers.git(second, "commit", "-q", "-m", "remove")
+    helpers.git(second, "checkout", "HEAD~2", "--", heldout.AGREEMENT_2)
+    helpers.commit(second, "add again", heldout.AGREEMENT_2)
+    assert helpers.cli().main(["verify"]) == 1
+    assert capsys.readouterr().err.startswith("verify failed: ")
+    with pytest.raises(heldout.CheckFailed, match="second records: "):
+        heldout.check_second_records()
+
+
+# AC-14's tamper cases, on a repository with a second freeze.
+
+
+@pytest.mark.parametrize("rel", FIRST_ARTIFACTS)
+def test_second_first_artifact_changed(second, capsys, rel):
+    _artifact_fails(second, rel, capsys)
+
+
+def test_second_first_crash_log_changed(second_crashed, capsys):
+    _artifact_fails(second_crashed, heldout.CRASHES, capsys)
+
+
+def test_second_source_run_file_changed(second, capsys):
+    _artifact_fails(second, f"{heldout.marked_sources()[0]}/run.json", capsys)
+
+
+def test_second_prior_run_file_changed(second, capsys):
+    _tamper(second, helpers.PRIOR_RUN)
+    err = _fails(capsys, "runs:")
+    assert f"{helpers.PRIOR_RUN} existed before the judge-heldout branch" in err
+
+
+def test_second_judge_change_before_the_fix(second, capsys):
+    fix = heldout.fix_commit()
+    helpers.git(second, "reset", "-q", "--hard", f"{fix}^")
+    judge = second / "rubric" / "judge.py"
+    judge.write_text(judge.read_text() + "\n# an earlier edit\n")
+    helpers.commit(second, "edit the judge", "rubric/judge.py")
+    judge.write_bytes(helpers.fixed_judge())
+    helpers.commit(second, "the fix", "rubric/judge.py")
+    err = _fails(capsys, "judge:")
+    assert "2 commits after" in err
+
+
+@pytest.mark.parametrize("name, other, check", [
+    ("FIRST_BASE", "FIRST_TIP", "base:"),
+    ("FIRST_TIP", "FIRST_BASE", "base:"),
+    ("FIRST_MERGE", "FIRST_TIP", "base:"),
+    ("FIRST_FREEZE_COMMIT", "FIRST_TIP", "commits:"),
+])
+def test_second_wrong_anchor(second, capsys, monkeypatch, name, other, check):
+    monkeypatch.setattr(heldout, name, getattr(heldout, other))
+    _fails(capsys, check)

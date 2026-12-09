@@ -3045,12 +3045,126 @@ def check_order(record: dict[str, Any]) -> None:
                           f"freeze-2 commit {f2[:12]}")
 
 
+def check_second_logs(record: dict[str, Any]) -> None:
+    """Step 13: the second judge log covers the set once by the second sha, and every stored reply
+    re-reads to its row's verdicts; the crash rules hold with no backfilled record."""
+    sha = record["judge_sha"]
+    if not path(JUDGE_LOG_2).exists():
+        raise CheckFailed(f"second logs: {JUDGE_LOG_2} does not exist; the second scoring has not run")
+    rows, crashes = read_judge_log(SECOND), read_crashes(SECOND)
+    for name, items in ((JUDGE_LOG_2, rows), (CRASHES_2, crashes)):
+        for item in items:
+            if item.get("judge_sha") != sha:
+                raise CheckFailed(f"second logs: {name} {item['run']} {item['batch']} has judge sha "
+                                  f"{item.get('judge_sha')}, not the second {sha}")
+    wanted = needed_calls()
+    keys = [(r["run"], r["batch"]) for r in rows]
+    if sorted(keys) != sorted(wanted):
+        missing = sorted(set(wanted) - set(keys))
+        what = f"has no row for {missing[0][0]} {missing[0][1]}" if missing else "has a row the set does not need, or two"
+        raise CheckFailed(f"second logs: {JUDGE_LOG_2} {what}")
+    pairs = [v["pair_id"] for r in rows for v in r["verdicts"]]
+    expected = sorted(r["pair_id"] for rs in wanted.values() for r in rs)
+    if sorted(pairs) != expected:
+        raise CheckFailed(f"second logs: {JUDGE_LOG_2} does not judge each pair of the set once")
+    for row in rows:
+        at = f"second logs: {row['run']} {row['batch']}"
+        stored = row.get("tool_input", "absent")
+        if row.get("crashed"):
+            if stored is not None:
+                raise CheckFailed(f"{at} is a crashed row with a tool_input")
+            continue
+        if not isinstance(stored, list):
+            raise CheckFailed(f"{at} has no stored tool_input")
+        shapes = [verdicts_shape(x) if isinstance(x, dict) else "other" for x in stored]
+        bad = next((x for x in shapes if x in ("bad_string", "other")), None)
+        if bad:
+            raise CheckFailed(f"{at} stores a {bad!r} verdicts shape on a row that is not crashed")
+        try:
+            read = reread_verdicts(stored, row["batch"])
+        except ValueError as exc:
+            raise CheckFailed(f"{at} stores a reply judge() does not read: {exc}") from exc
+        for v in row["verdicts"]:
+            want = read.get(v["criterion"])
+            if want != {"passed": v["passed"], "judge_error": v["judge_error"]}:
+                raise CheckFailed(f"{at} {v['pair_id']} reads passed={v['passed']} judge_error={v['judge_error']}, "
+                                  f"but its stored tool_input gives {want}")
+    try:
+        check_crashes(SECOND)
+        check_scored_after_labels(SECOND)
+    except CheckFailed as exc:
+        raise CheckFailed(f"second logs: {exc}") from exc
+
+
+def check_second_agreement() -> None:
+    """Step 14: the second agreement, its rescore block included, equals its recomputation from the
+    second logs' stored replies."""
+    try:
+        check_judge_crashes_json(SECOND)
+        check_figures_json(SECOND)
+    except CheckFailed as exc:
+        raise CheckFailed(f"second agreement: {exc}") from exc
+
+
+SECOND_FILES = (FREEZE_2, JUDGE_LOG_2, CRASHES_2, AGREEMENT_2)
+
+
+def check_second_records() -> None:
+    """Step 15: once the second figure exists, its records are history: one commit adds the
+    agreement, nothing touches the four second-freeze files after it, and before it each commit to
+    a second log only appended."""
+    try:
+        a2 = resolve(AGREEMENT_2)
+    except CheckFailed as exc:
+        raise CheckFailed(f"second records: {exc}") from exc
+    later = _git("log", "--reverse", "--format=%H", f"{a2}..HEAD", "--", *SECOND_FILES).stdout.split()
+    if later:
+        raise CheckFailed(f"second records: commit {later[0][:12]} touches a second-freeze record after the "
+                          f"agreement commit {a2[:12]}")
+    for rel in (JUDGE_LOG_2, CRASHES_2):
+        before = b""
+        for c in _log(rel):
+            data = _git_bytes("show", f"{c}:{rel}")
+            if data is None or not data.startswith(before):
+                raise CheckFailed(f"second records: commit {c[:12]} rewrites {rel} instead of appending to it")
+            before = data
+
+
+SECOND_ALLOWED_PATHS = (
+    re.compile(r"rubric/judge\.py|rubric/validation/heldout\.py|scripts/heldout\.py"),
+    re.compile(r"tests/test_heldout_[^/]+\.py|tests/test_judge[^/]*\.py|tests/fixtures/heldout/.+"),
+    re.compile("|".join(re.escape(f) for f in SECOND_FILES)),
+    re.compile(r"README\.md|rubric/rubric\.md|docs/evidence/step-6-judge-heldout\.md"),
+)
+
+
+def second_tip() -> str:
+    """`<tip2>`: the second parent of the first merge on HEAD's first-parent chain that brought the
+    freeze-2 commit in, or HEAD before such a merge exists."""
+    f2 = resolve(FREEZE_2)
+    for m in _git("rev-list", "--reverse", "--first-parent", "--merges", "HEAD").stdout.split():
+        if _ancestor(f2, f"{m}^2") and not _ancestor(f2, f"{m}^1"):
+            return _git("rev-parse", f"{m}^2").stdout.strip()
+    return head()
+
+
+def check_branch_paths(record: dict[str, Any]) -> None:
+    """Step 16: the judge-verdicts-string branch changed only its own paths, and nothing under runs/."""
+    for p in _names("diff", "--name-only", f"{record['branch_base']}..{second_tip()}"):
+        if not any(rx.fullmatch(p) for rx in SECOND_ALLOWED_PATHS):
+            raise CheckFailed(f"branch paths: {p} is outside the second freeze's allowed path list")
+
+
 def verify_second() -> None:
     """Steps 9-16, run when a freeze file other than the first exists."""
     record = check_freezes()
     check_parse_fix(record)
     check_second_judge(record)
     check_order(record)
+    check_second_logs(record)
+    check_second_agreement()
+    check_second_records()
+    check_branch_paths(record)
 
 
 def verify() -> dict[str, Any]:
