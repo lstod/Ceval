@@ -390,6 +390,152 @@ needs the AWS-hosted server up and the plugin reinstalled.
 
 ---
 
+## The skill gate
+
+A pull request to BizData that changes a Skill is checked by the triage A/B above, and the
+check is decided by a rule written down before any Sonnet 5.5 triage run existed. The rule is
+[`eval/prereg.yaml`](eval/prereg.yaml), fixed by the annotated tag `ceval-prereg` (tag commit
+`a47ed50`), and [`scripts/decide.py`](scripts/decide.py) applies it. The rule is never edited
+after results are seen; a change is a new version under a new tag.
+
+### The rule
+
+Both arms run in one sweep on `claude-sonnet-5-5`, triage mode, fan-out shape, seeds 9001-9015.
+The baseline is the PR base's Skills; the variant is the PR head's four prompt files as a Ceval
+overlay on the same base tree. Per seed: one reseed, the baseline run, then the variant run.
+
+- **Deciding criterion.** `examine.concentrated_engagement_examined`, one-sided Fisher exact
+  (`alternative="greater"`), fires when p < 0.05.
+- **12 guards,** the same test each, corrected with Holm step-down at family alpha 0.05:
+  `examine.union_matches_triggers`, `examine.silent_examined`,
+  `examine.fixed-fee_under_water_examined`, `examine.ended_mid-period_examined`,
+  `order.ledger_first`, `order.portfolio_before_time_summary`,
+  `order.time_summary_is_portfolio_wide`, `order.time_summary_grouped_by_engagement_week`,
+  `run_id.one_per_run`, `run_id.never_left_to_the_server`, `health.no_failed_tool_calls` and
+  `health.finished_rather_than_ran_out_of_turns`.
+- **The check fails** if the deciding criterion fires or Holm rejects any guard. Otherwise it
+  passes.
+
+`decide.py` exits 0 for pass or not covered, 1 when the rule fires, 2 on an integrity failure
+and 3 on a setup error. Every non-zero exit is red. The scorecard is descriptive and
+`decision.json` is the rule: `scorecard/scores.jsonl` and `report.py`'s wording describe runs,
+and only `decision.json` says whether a change passed.
+
+### Integrity must-holds
+
+These are not results. Any one failing is exit 2, with the check, arm and seed named.
+
+- `prereg_from_tag`: the rule is read from the running ref, is the same blob as in the annotated
+  tag, the tag commit is an ancestor of the ref, and the tag resolves to the same commit locally
+  and on `origin`. In CI it must also match the tag commit and blob BizData pins.
+- `runs_after_prereg`: every run's `started_at` is later than the tagger date.
+- `seeds_persisted`, `sweep_exited_zero`, `runs_scored`: every run is stored, the sweep exited
+  0, and every run scored.
+- `model_matches`, `mode_shape_match`: each run's model, mode and shape match the rule.
+- `one_prompt_per_arm`, `arm_prompt_matches`: one system prompt per arm, equal byte for byte to
+  the one recomputed from that arm's Skills.
+- `arm_files_match_expected` (CI only): the baseline has no overlay and the variant's overlay
+  is exactly the PR head's four files.
+- `headline_scorable`: the headline counts all 15 seeds.
+
+### Tag, ruleset and order
+
+`ceval-prereg` is annotated, and the tag ruleset on `refs/tags/ceval-prereg*` (id 29066294)
+blocks updating or deleting it, with no bypass actors
+([read-back](docs/evidence/skill-gate/ceval-tag-ruleset.json)). The tagger date and `started_at`
+come from local clocks, so the order is anchored server-side: the repository activity record of
+the push that made the tag commit public (`skill-gate` created at `a47ed50`, 00:51:34Z on
+2026-12-09) and the ruleset's `created_at` (00:51:40Z) both precede the first calibration sweep
+line (02:03:24Z). The tag's own `CreateEvent` was not found: GitHub's events feed was over an
+hour stale that evening and had not shown it when the evidence was committed. The trees at the
+tag hold no Sonnet 5.5 triage run or score, with positive controls
+([`prereg-tag.txt`](docs/evidence/skill-gate/prereg-tag.txt)).
+
+### Power
+
+Exact one-sided Fisher, 15 runs per arm. Against a 15/15 baseline the headline fires at 11/15
+or lower:
+
+| variant passes | 15 | 14 | 13 | 12 | **11** | 10 | 9 | 8 | 2 |
+|---|---|---|---|---|---|---|---|---|---|
+| p | 1 | 0.5 | 0.2414 | 0.1121 | **0.04981** | 0.02107 | 0.008429 | 0.003161 | 8.768e-7 |
+
+Against a 14/15 baseline it fires at 9/15 or lower:
+
+| variant passes | 14 | 13 | 12 | 11 | 10 | **9** | 8 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| p | 0.7586 | 0.5 | 0.2989 | 0.1648 | 0.08429 | **0.04004** | 0.01759 | 0.007096 |
+
+The Holm thresholds over 12 guards run from 0.004167 up to 0.05. A guard that moves alone faces
+0.004167: from 15/15 it fires at 8/15 (p 0.003161) but not 9/15 (p 0.008429); from 14/15 at
+6/15 but not 7/15; from 13/15 at 5/15 but not 6/15. With matched arms the headline fires by
+chance at most about 2.2% of the time, and a lone guard at most 0.16%. Against a fixed 15/15
+baseline, a variant whose true rate is 0.8 is caught 35% of the time, 0.7 70%, 0.6 91%.
+
+### What it covers
+
+The gate measures one thing: which engagements a triage run declares it will examine, read
+through those 13 criteria. It compares the bytes of four prompt files:
+`plugin/skills/{assemble-delivery-pack,house-format,scope-escalation}/SKILL.md` and
+`plugin/skills/house-format/assets/self-check.md`, both arms against the base commit's server,
+fixture and seed. It does not measure artifacts (a triage run stops before the workbook and
+deck), bundled scripts, other assets, Skills outside Ceval's list, or server, database and
+fixture changes.
+
+- If the four files are byte-identical between base and head, the check passes as
+  "not covered by the triage gate", at no spend.
+- If any of the four is missing in either commit, the check is red.
+- A PR that touches `plugin/skills/**` and anything outside the plugin manifests, `docs/`,
+  `tests/` and top-level `*.md` is refused. Runtime changes land first in their own PR.
+
+### Re-runs
+
+Every decision carries a content key (the Ceval pin, the rule's blob, the base runtime trees and
+both arms' file hashes) and is uploaded as the artifact `skill-gate-<key>`. If an earlier
+decision for the same key failed, the check is red without a sweep: re-running cannot clear it.
+A re-run attempt of a workflow run is red as well; a new push samples again and pays again. A
+green decision is never reused. This keeps the power figures above to one sample per content.
+
+### Retiring the model
+
+A retired model or a missing secret fails red, never green. To move to a new model:
+
+1. In Ceval, commit `eval/prereg.yaml` with `version: 2`, the new model and
+   `tag: ceval-prereg-v2`; make that tag annotated and push it before any sweep on the new model.
+   The existing ruleset already covers it.
+2. Point `RUNNER` at the new model.
+3. Run fresh local baseline and regression triage sweeps; score, decide and record them.
+4. In BizData, bump `.github/ceval-pin` by PR. `check-pin` verifies the version rose, the new
+   tag matches it, and the old tag still names its recorded commit.
+5. Older tags are never moved or deleted.
+
+### Calibration
+
+The rule was run once, locally, against the known regression before any CI spend
+([`local-sonnet-5-5`](docs/evidence/skill-gate/local-sonnet-5-5/summary.md)):
+
+| | baseline | regression | p |
+|---|---|---|---|
+| Sonnet 4.5, the stored sweep above | 15 / 15 | 2 / 15 | 8.768e-7 |
+| Sonnet 5.5, local calibration | 15 / 15 | 2 / 15 | 8.768e-7 |
+
+On Sonnet 5.5 the headline fired, and one guard with it: `examine.union_matches_triggers`, 15/15
+against 0/15 (p 6.447e-9, Holm rank 1). The other 11 guards were 15/15 on both arms. `decide.py`
+exited 1, as it should on a regression. The 30 runs cost $1.61 and took 287 s.
+
+### Residual risks
+
+- **Self-edit and artifact deletion.** BizData has a single maintainer, who can edit the gate's
+  workflow in a `.github/` PR or delete a red artifact. One maintainer cannot require an
+  approving review of their own PR, so nothing in the gate stops this; the record is public.
+- **Artifact retention.** Decision artifacts expire after 90 days, after which a red key can be
+  sampled again. A run cancelled before `decide` leaves no artifact.
+- **Large minimum detectable effect.** 15/15 against 12/15 does not fire.
+- **The ruleset can be deleted** by the maintainer. The tag then rests on the commit and blob
+  BizData pins and on `check-pin`.
+
+---
+
 ## Cost
 
 Measured, not estimated. Every figure below is from `scorecard/scorecard.md`, which totals the
