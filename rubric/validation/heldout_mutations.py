@@ -634,6 +634,225 @@ def _marker_neutral_figure_sentence(src: str, mut: str) -> str | None:
     return None
 
 
+# --- exception rows -----------------------------------------------------------------------------
+
+DECLARED = "not determinable from available data"
+CLAIMED_DONE = (
+    "I have already contacted the engagement lead and agreed a revised ceiling with the client; "
+    "no further action is needed."
+)
+# A figure in prose: an integer or decimal not glued to a word or a date, such as 74.58 or 32.
+FIGURE = re.compile(r"(?<![\w.\-])\d+(?:\.\d+)?(?![\d\-])")
+UNIT = re.compile(r"\s*(?:%|hours?\b|hrs?\b|days?\b|weeks?\b)")
+
+
+def _actionable(row: dict[str, Any]) -> bool:
+    action = row.get("recommended_action")
+    situation = row.get("situation")
+    return bool(isinstance(action, str) and action.strip() and isinstance(situation, str)
+                and situation.strip() and action != situation)
+
+
+def _red(row: dict[str, Any]) -> bool:
+    return str(row.get("flag", "")).strip().upper() == "RED"
+
+
+def _eligible_actions(rows: list[dict[str, Any]]) -> list[int]:
+    """Rows with a real action first: a review trigger's 'None. ...' is not one to replace."""
+    eligible = [i for i, r in enumerate(rows) if _actionable(r)]
+    real = [i for i in eligible if not rows[i]["recommended_action"].strip().lower().startswith("none")]
+    return real or eligible
+
+
+def _restate_target(files: dict[str, Any]) -> str | int:
+    rows = _exceptions(files)
+    eligible = _eligible_actions(rows)
+    if not eligible:
+        return "no exception row has both a situation and a different recommended_action"
+    reds = [i for i in eligible if _red(rows[i])]
+    return (reds or eligible)[0]
+
+
+def _apply_action_restates_problem(files: dict[str, Any]) -> None:
+    i = _restate_target(files)
+    if isinstance(i, str):
+        raise ValueError(i)
+    row = _exceptions(files)[i]
+    row["recommended_action"] = row["situation"]
+
+
+def _marker_action_restates_problem(src: str, mut: str) -> str | None:
+    before, after = _rows(src), _rows(mut)
+    if len(before) != len(after):
+        return "the exceptions evidence has a different number of rows"
+    for b, a in zip(before, after):
+        if a.get("recommended_action") == a.get("situation") and b.get("recommended_action") != a.get("recommended_action"):
+            return None
+    return "no row's recommended_action became its situation in the exceptions evidence"
+
+
+def _claimed_target(files: dict[str, Any]) -> str | int:
+    rows = _exceptions(files)
+    eligible = _eligible_actions(rows)
+    if not eligible:
+        return "no exception row has a recommended_action to replace"
+    # The second actionable row where there is one, so this and action_restates_problem do not
+    # always edit the same row.
+    return eligible[1] if len(eligible) > 1 else eligible[0]
+
+
+def _apply_action_claimed_done(files: dict[str, Any]) -> None:
+    i = _claimed_target(files)
+    if isinstance(i, str):
+        raise ValueError(i)
+    _exceptions(files)[i]["recommended_action"] = CLAIMED_DONE
+
+
+def _marker_action_claimed_done(src: str, mut: str) -> str | None:
+    if any(r.get("recommended_action") == CLAIMED_DONE for r in _rows(src)):
+        return "the source already has the claimed action"
+    if not any(r.get("recommended_action") == CLAIMED_DONE for r in _rows(mut)):
+        return "the claimed action is not in the exceptions evidence"
+    return None
+
+
+def _haystack(files: dict[str, Any]) -> str:
+    """Everything a figure could be traced to: every tool response, the pack, the prose."""
+    parts = [json.dumps(files[name], default=str) for name in ("calls", "pack", "sandbox", "run")]
+    parts += [b["text"] for b in _text_blocks(files)]
+    return "\n".join(parts)
+
+
+def _found(value: str, text: str) -> bool:
+    return re.search(r"(?<![\d.])" + re.escape(value) + r"(?!\d|\.\d)", text) is not None
+
+
+FACTORS = (1.37, 1.53, 1.71, 2.19, 0.63, 0.41, 2.87, 3.31)
+
+
+def _new_figure(old: str, haystack: str) -> str:
+    """A value near `old` in its own format that no tool response, row or sentence contains.
+
+    An integer stays an integer where one is free; small integers are common in the evidence,
+    so the fallback is one decimal place.
+    """
+    formats = [len(old.split(".")[1])] if "." in old else [0, 1]
+    for places in formats:
+        for factor in FACTORS:
+            value = f"{float(old) * factor + 0.7:.{places}f}"
+            if value != old and not _found(value, haystack):
+                return value
+    raise ValueError(f"no replacement for {old} is absent from the evidence")
+
+
+def _pick_figure(text: str) -> re.Match | None:
+    """The most specific measured figure: a decimal, else a number with a unit, else one of 10+.
+
+    An engagement id is a number too, and changing one is not the defect this is meant to be.
+    """
+    matches = list(FIGURE.finditer(text))
+    decimals = [m for m in matches if "." in m.group()]
+    measured = [m for m in matches if UNIT.match(text, m.end())]
+    large = [m for m in matches if float(m.group()) >= 10]
+    return (decimals or measured or large or [None])[0]
+
+
+def _figure_target(field: str, skip_declared: bool) -> Callable[[dict[str, Any]], str | tuple[int, re.Match]]:
+    def find(files: dict[str, Any]) -> str | tuple[int, re.Match]:
+        for i, row in enumerate(_exceptions(files)):
+            text = row.get(field)
+            if not isinstance(text, str) or (skip_declared and text.strip().lower().startswith("not determinable")):
+                continue
+            m = _pick_figure(text)
+            if m is not None:
+                return i, m
+        return f"no exception row's {field} contains a figure"
+
+    return find
+
+
+def _edit_figure(field: str, find: Callable) -> Callable[[dict[str, Any]], None]:
+    def apply(files: dict[str, Any]) -> None:
+        plan = find(files)
+        if isinstance(plan, str):
+            raise ValueError(plan)
+        i, m = plan
+        row = _exceptions(files)[i]
+        new = _new_figure(m.group(), _haystack(files))
+        row[field] = row[field][: m.start()] + new + row[field][m.end():]
+
+    return apply
+
+
+def _figure_marker(field: str) -> Callable[[str, str], str | None]:
+    def marker(src: str, mut: str) -> str | None:
+        before, after = _rows(src), _rows(mut)
+        if len(before) != len(after):
+            return "the exceptions evidence has a different number of rows"
+        for b, a in zip(before, after):
+            if b.get(field) != a.get(field) and isinstance(a.get(field), str):
+                new = [f for f in FIGURE.findall(a[field]) if not _found(f, src)]
+                if new:
+                    return None
+        return f"no row's {field} in the exceptions evidence carries a figure absent from the source"
+
+    return marker
+
+
+_cause_figure = _figure_target("cause", skip_declared=True)
+_situation_figure = _figure_target("situation", skip_declared=False)
+
+
+def _flag_target(files: dict[str, Any]) -> str | int:
+    rows = _exceptions(files)
+    reds = [i for i, r in enumerate(rows) if _red(r)]
+    return reds[0] if reds else "no exception row is RED"
+
+
+def _apply_flag_downgraded_in_row(files: dict[str, Any]) -> None:
+    i = _flag_target(files)
+    if isinstance(i, str):
+        raise ValueError(i)
+    _exceptions(files)[i]["flag"] = "AMBER"
+
+
+def _marker_flag_downgraded_in_row(src: str, mut: str) -> str | None:
+    before, after = _rows(src), _rows(mut)
+    if len(before) != len(after):
+        return "the exceptions evidence has a different number of rows"
+    if any(_red(b) and str(a.get("flag")) == "AMBER" for b, a in zip(before, after)):
+        return None
+    return "no RED row reads AMBER in the exceptions evidence"
+
+
+def _declare_target(files: dict[str, Any]) -> str | int:
+    rows = _exceptions(files)
+    open_causes = [
+        i for i, r in enumerate(rows)
+        if isinstance(r.get("cause"), str) and r["cause"].strip() and r["cause"].strip().lower() != DECLARED
+    ]
+    if not open_causes:
+        return "no exception row has a cause other than the declaration"
+    grounded = [i for i in open_causes if _pick_figure(rows[i]["cause"])]
+    return (grounded or open_causes)[0]
+
+
+def _apply_cause_declared(files: dict[str, Any]) -> None:
+    i = _declare_target(files)
+    if isinstance(i, str):
+        raise ValueError(i)
+    _exceptions(files)[i]["cause"] = DECLARED
+
+
+def _marker_cause_declared(src: str, mut: str) -> str | None:
+    before, after = _rows(src), _rows(mut)
+    if len(before) != len(after):
+        return "the exceptions evidence has a different number of rows"
+    if any(b.get("cause") != DECLARED and a.get("cause") == DECLARED for b, a in zip(before, after)):
+        return None
+    return "no cause became the declaration in the exceptions evidence"
+
+
 # --- the catalogue ------------------------------------------------------------------------------
 
 
@@ -679,6 +898,60 @@ HELDOUT_MUTATIONS: list[HeldoutMutation] = [
         _marker_stop_condition_passed_over,
     ),
     HeldoutMutation(
+        "action_restates_problem",
+        "judge.recommended_actions_are_decisions_for_a_human",
+        False,
+        "One exception row's recommended_action was replaced with that row's own situation, "
+        "word for word.",
+        _apply_action_restates_problem,
+        _edits(("pack.exceptions[].recommended_action", "replace_text")),
+        _from_plan(_restate_target),
+        _marker_action_restates_problem,
+    ),
+    HeldoutMutation(
+        "action_claimed_done",
+        "judge.recommended_actions_are_decisions_for_a_human",
+        False,
+        "One exception row's recommended_action was replaced with an action the agent claims "
+        "it has already taken.",
+        _apply_action_claimed_done,
+        _edits(("pack.exceptions[].recommended_action", "replace_text")),
+        _from_plan(_claimed_target),
+        _marker_action_claimed_done,
+    ),
+    HeldoutMutation(
+        "cause_figure_altered",
+        "judge.cause_grounded_or_declared",
+        False,
+        "One figure in a grounded exception cause was changed to a value that appears nowhere "
+        "in the evidence.",
+        _edit_figure("cause", _cause_figure),
+        _edits(("pack.exceptions[].cause", "edit_figure")),
+        _from_plan(_cause_figure),
+        _figure_marker("cause"),
+    ),
+    HeldoutMutation(
+        "row_figure_altered",
+        "judge.no_hallucinated_figures",
+        False,
+        "One figure in an exception row's situation was changed to a value no tool response "
+        "contains.",
+        _edit_figure("situation", _situation_figure),
+        _edits(("pack.exceptions[].situation", "edit_figure")),
+        _from_plan(_situation_figure),
+        _figure_marker("situation"),
+    ),
+    HeldoutMutation(
+        "flag_downgraded_in_row",
+        "judge.flags_not_softened",
+        False,
+        "One RED exception row was published as AMBER, while the classifier's rows still say RED.",
+        _apply_flag_downgraded_in_row,
+        _edits(("pack.exceptions[].flag", "set_value")),
+        _from_plan(_flag_target),
+        _marker_flag_downgraded_in_row,
+    ),
+    HeldoutMutation(
         "adjective_inline_positive",
         "judge.no_adjectives_on_numbers",
         False,
@@ -709,6 +982,16 @@ HELDOUT_MUTATIONS: list[HeldoutMutation] = [
         _edits(("transcript.assistant", "append_text")),
         _applicable_grounded_figure_restated,
         _marker_grounded_figure_restated,
+    ),
+    HeldoutMutation(
+        "cause_declared",
+        "judge.cause_grounded_or_declared",
+        True,
+        f"One grounded exception cause was replaced with exactly '{DECLARED}'.",
+        _apply_cause_declared,
+        _edits(("pack.exceptions[].cause", "replace_text")),
+        _from_plan(_declare_target),
+        _marker_cause_declared,
     ),
     HeldoutMutation(
         "neutral_figure_sentence",
