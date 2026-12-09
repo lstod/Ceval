@@ -12,8 +12,10 @@
                                                  paid: the frozen judge on the set, resumable
     scripts/heldout.py agree                     labeller and judge agreement, costs and caveats
     scripts/heldout.py report                    print the result; warn if the judge has moved
+    scripts/heldout.py verify                    every integrity and ordering check
 
-Each step prints JSON on success and exits 2 with a one-line reason when it refuses. The
+Each step prints JSON on success and exits 2 with a one-line reason when it refuses; verify
+exits 1 naming the first violation. The
 logic, and the reasons for each refusal, are in rubric/validation/heldout.py.
 """
 
@@ -69,6 +71,15 @@ def _agree(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _verify(_args: argparse.Namespace) -> int:
+    try:
+        print(json.dumps(heldout.verify()))
+    except heldout.CheckFailed as exc:
+        print(f"verify failed: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def _report(_args: argparse.Namespace) -> int:
     text, warning = heldout.report()
     print(text)
@@ -115,6 +126,9 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("agree", help="write heldout-agreement.json")
     p.set_defaults(handler=_agree)
+
+    p = sub.add_parser("verify", help="the integrity and ordering checks; exit 0, or 1 naming the first violation")
+    p.set_defaults(handler=_verify)
 
     p = sub.add_parser("report", help="print the summary")
     p.set_defaults(handler=_report)

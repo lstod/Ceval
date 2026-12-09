@@ -1729,3 +1729,230 @@ def summary_lines(result: dict[str, Any]) -> str:
         },
         indent=2,
     )
+
+
+# --- verify ---------------------------------------------------------------------------------------
+
+SOURCE_FILE = re.compile(rf"runs/(baseline|regression)/deep/fanout/{SOURCE_SLUG}/(9016|9017|9018)/.+")
+ALLOWED_PATHS = (
+    re.compile(r"rubric/validation/heldout[^/]*\.py"),
+    re.compile(r"rubric/validation/labeller_audit\.py"),
+    re.compile(r"rubric/validation/heldout-[^/]+(/.+)?"),
+    re.compile(r"rubric/validation/heldout\.(jsonl|sha256)"),
+    re.compile(r"scripts/(heldout|score)\.py"),
+    re.compile(r"tests/test_heldout_[^/]+\.py"),
+    re.compile(r"tests/fixtures/heldout/.+"),
+    SOURCE_FILE,
+    re.compile(r"README\.md|rubric/rubric\.md|docs/evidence/step-6-judge-heldout\.md"),
+)
+# Built in two parts so the literal never appears in this file, which the check itself searches.
+HOME = "/" + "Users/"
+
+
+def _ancestor(a: str, b: str) -> bool:
+    return _git("merge-base", "--is-ancestor", a, b, check=False).returncode == 0
+
+
+def _log(*rels: str, added: bool = False) -> list[str]:
+    """The commits touching (or, with `added`, adding a file under) any of `rels`, oldest first."""
+    args = ["log", "--reverse", "--format=%H"] + (["--diff-filter=A"] if added else []) + ["--", *rels]
+    return _git(*args).stdout.split()
+
+
+def _names(command: str, *args: str) -> list[str]:
+    return [p for p in _git(command, "-z", *args).stdout.split("\0") if p]
+
+
+def _read_json(rel: str, check: str) -> dict[str, Any]:
+    if not path(rel).exists():
+        raise CheckFailed(f"{check}: {rel} does not exist")
+    return json.loads(path(rel).read_text())
+
+
+def _when(stamp: str) -> datetime:
+    return datetime.strptime(stamp, TS_FORMAT).replace(tzinfo=timezone.utc)
+
+
+def base_commit() -> str:
+    """`git merge-base main HEAD`, verified, and holding the predecessor's in-sample result."""
+    done = _git("merge-base", "main", "HEAD", check=False)
+    base = done.stdout.strip()
+    if done.returncode != 0 or not base or \
+            _git("rev-parse", "-q", "--verify", f"{base}^{{commit}}", check=False).returncode != 0:
+        raise CheckFailed("base: git merge-base main HEAD does not resolve to a commit")
+    if _git("cat-file", "-e", f"{base}:{IN_SAMPLE}", check=False).returncode != 0:
+        raise CheckFailed(f"base: {base[:12]} has no {IN_SAMPLE}, so local main lacks model-and-validation")
+    return base
+
+
+def check_commits() -> tuple[str, str, str]:
+    """`<base>`, `$freeze` and `$build`, each resolved and checked, and their records agreeing."""
+    base = base_commit()
+    try:
+        freeze_c, build_c = resolve(FREEZE), resolve(SHA)
+    except CheckFailed as exc:
+        raise CheckFailed(f"commits: {exc}") from exc
+    recorded = _read_json(BUILD, "commits").get("freeze_commit")
+    if recorded != freeze_c:
+        raise CheckFailed(f"commits: {BUILD} freeze_commit {recorded} is not the commit adding {FREEZE} ({freeze_c})")
+    recorded = _read_json(AGREEMENT, "commits").get("set", {}).get("build_commit")
+    if recorded != build_c:
+        raise CheckFailed(f"commits: {AGREEMENT} set.build_commit {recorded} is not the commit adding {SHA} ({build_c})")
+    return base, freeze_c, build_c
+
+
+def check_judge_unchanged(freeze_c: str) -> None:
+    """AC-3: no judge file changed since the freeze, and the sha at HEAD is the frozen one."""
+    if _git("diff", "--quiet", f"{freeze_c}..HEAD", "--", "rubric/judge.py", "eval/provider.py",
+            check=False).returncode != 0:
+        raise CheckFailed("judge: rubric/judge.py or eval/provider.py changed after the freeze commit")
+    current, recorded = judge_sha(), frozen()["judge_sha"]
+    if current != recorded:
+        raise CheckFailed(f"judge: judge sha {current} differs from frozen {recorded}")
+
+
+def check_ancestry(freeze_c: str, build_c: str) -> None:
+    """AC-6, AC-7, AC-13 and AC-20's order: freeze, runs, dry run(s), build, labels, judge, agreement."""
+    def need(a: str, b: str, what: str) -> None:
+        if not _ancestor(a, b):
+            raise CheckFailed(f"ancestry: {what}")
+
+    sources = {s: [source_rel(v, s) for v in ("baseline", "regression")] for s in HELDOUT_SEEDS}
+    for rel in [r for rels in sources.values() for r in rels if path(r).exists()]:
+        adds = _log(f"{rel}/run.json", added=True)
+        if len(adds) != 1 or _log(f"{rel}/{MARKER}", added=True) != adds:
+            raise CheckFailed(f"ancestry: {rel}/{MARKER} is not added in the one commit that adds its run")
+    runs = _log(*sources[9016], *sources[9017], added=True)
+    if not runs:
+        raise CheckFailed("ancestry: no commit adds the 9016 and 9017 runs")
+    for c in runs:
+        need(freeze_c, c, f"the freeze commit is not an ancestor of run commit {c[:12]}")
+
+    dry = _log(DRYRUN)
+    if not dry:
+        raise CheckFailed(f"ancestry: no commit adds {DRYRUN}")
+    for c in runs:
+        need(c, dry[0], f"run commit {c[:12]} is not an ancestor of the dry run")
+    first = json.loads(_git_bytes("show", f"{dry[0]}:{DRYRUN}") or b"{}")
+    needed = bool(first.get("seed_9018", {}).get("needed"))
+    runs_9018 = _log(*sources[9018], added=True)
+    if len(dry) == 1:
+        if needed:
+            raise CheckFailed("ancestry: the dry run needs seed 9018 but was never rewritten after a 9018 run")
+        if runs_9018 or any(path(r).exists() for r in sources[9018]):
+            raise CheckFailed("ancestry: a 9018 run exists but the dry run did not ask for it")
+    elif len(dry) == 2:
+        if not needed:
+            raise CheckFailed("ancestry: the dry run was rewritten though its first version did not need seed 9018")
+        if not runs_9018:
+            raise CheckFailed("ancestry: the dry run was rewritten with no 9018 run commit")
+        for c in runs_9018:
+            need(dry[0], c, f"9018 run commit {c[:12]} does not follow the first dry run")
+            need(c, dry[1], f"9018 run commit {c[:12]} is not an ancestor of the second dry run")
+    else:
+        raise CheckFailed(f"ancestry: {DRYRUN} is committed {len(dry)} times, more than twice")
+    need(dry[-1], build_c, "the last dry run is not an ancestor of the build commit")
+    if _read_json(BUILD, "ancestry").get("dryrun_commit") != dry[-1]:
+        raise CheckFailed(f"ancestry: {BUILD} dryrun_commit is not the last dry run commit")
+
+    for rel in (SET, BUILD, COPIES, BLIND):
+        if _log(rel, added=True) != [build_c]:
+            raise CheckFailed(f"ancestry: {rel} is not added by the build commit alone")
+    labels = _log(LABELS, added=True)
+    if not labels:
+        raise CheckFailed(f"ancestry: no commit adds {LABELS}")
+    for c in labels:
+        need(build_c, c, f"the build commit is not an ancestor of labels commit {c[:12]}")
+    judged = _log(JUDGE_LOG)
+    if not judged:
+        raise CheckFailed(f"ancestry: no commit adds {JUDGE_LOG}")
+    for c in labels:
+        need(c, judged[0], f"labels commit {c[:12]} is not an ancestor of the judge log")
+    try:
+        agreement_c = resolve(AGREEMENT)
+    except CheckFailed as exc:
+        raise CheckFailed(f"ancestry: {exc}") from exc
+    for c in judged:
+        need(c, agreement_c, f"judge log commit {c[:12]} is not an ancestor of the agreement")
+
+
+def check_no_change(build_c: str) -> None:
+    """AC-13: nothing the build commit added has changed since, and the kit is the recorded one."""
+    changed = _git("log", "--format=%H", f"{build_c}..HEAD", "--", SET, SHA, BUILD,
+                   f"{COPIES}/", f"{BLIND}/").stdout.split()
+    if changed:
+        raise CheckFailed(f"no-change: commit {changed[0][:12]} changes what the build commit added")
+    check_kit_sha()
+
+
+def check_scored_after_labels() -> None:
+    finished = [r.get("finished_at") for r in effective_attempts().values()]
+    if not finished or not all(finished):
+        raise CheckFailed("scored: an effective audit has no finished_at")
+    last = max(_when(f) for f in finished)
+    for row in read_judge_log():
+        if _when(row["scored_at"]) <= last:
+            raise CheckFailed(f"scored: {row['run']} {row['batch']} scored at {row['scored_at']}, not after "
+                              f"the last effective audit finished ({last.strftime(TS_FORMAT)})")
+
+
+def check_runs(base: str) -> None:
+    """AC-10: under runs/, additions only, and only inside the held-out source run directories."""
+    other = _names("diff", "--name-only", "--diff-filter=a", f"{base}..HEAD", "--", "runs/")
+    if other:
+        raise CheckFailed(f"runs: {other[0]} existed before this branch and was changed or removed")
+    added = _names("diff", "--name-only", "--diff-filter=A", f"{base}..HEAD", "--", "runs/")
+    if not added:
+        raise CheckFailed("runs: nothing was added under runs/")
+    for p in added:
+        if not SOURCE_FILE.fullmatch(p):
+            raise CheckFailed(f"runs: {p} is outside the held-out source run directories")
+
+
+def check_paths(base: str) -> None:
+    """AC-28: the branch changes only the allowed paths."""
+    for p in _names("diff", "--name-only", f"{base}..HEAD"):
+        if not any(rx.fullmatch(p) for rx in ALLOWED_PATHS):
+            raise CheckFailed(f"paths: {p} is outside the allowed path list")
+
+
+def check_home() -> None:
+    """AC-26: no tracked file holds a home path. Names the file and line, never the match."""
+    done = _git("grep", "-n", "-F", HOME, check=False)
+    if done.returncode == 0:
+        where = ":".join(done.stdout.splitlines()[0].split(":", 2)[:2])
+        raise CheckFailed(f"home path: {where} holds a home directory path")
+    if done.returncode != 1:
+        raise CheckFailed(f"home path: git grep failed: {done.stderr.strip()}")
+
+
+def check_scores() -> None:
+    target = path(SCORES)
+    if not target.exists():
+        return
+    for n, line in enumerate(target.read_text().splitlines(), start=1):
+        if line.strip() and json.loads(line).get("seed") in HELDOUT_SEEDS:
+            raise CheckFailed(f"scores: {SCORES} line {n} scores held-out seed {json.loads(line)['seed']}")
+
+
+def verify() -> dict[str, Any]:
+    """Every integrity and ordering check of AC-20, in order. Raises CheckFailed on the first violation."""
+    base, freeze_c, build_c = check_commits()
+    check_judge_unchanged(freeze_c)
+    try:
+        sha_gate()
+        freeze_gate()
+    except Refused as exc:
+        raise CheckFailed(f"gates: {exc}") from exc
+    check_ancestry(freeze_c, build_c)
+    check_no_change(build_c)
+    check_set()
+    check_blind()
+    check_labels()
+    check_label_timing()
+    check_scored_after_labels()
+    check_runs(base)
+    check_paths(base)
+    check_home()
+    check_scores()
+    return {"ok": True, "base": base, "freeze_commit": freeze_c, "build_commit": build_c}

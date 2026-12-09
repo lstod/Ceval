@@ -87,6 +87,9 @@ def stage(root: Path, *, build: bool = False, commit_build: bool = True, build_d
     """A repository at `root` taken through freeze, the marked sources and the dry run, each
     committed, then optionally the build and both labellers' attempts on every chunk.
 
+    `main` holds the in-sample result; everything after it is on a `judge-heldout` branch, so
+    `git merge-base main HEAD` is that commit, as on the real branch.
+
     `labels(labeller, chunk, ids)` gives a chunk's label rows; every case passes by default.
     The caller has pointed heldout.ROOT at `root`. Build is dated 2026-12-09T09:00:30Z when
     labelled, before the fixture transcripts' 10:05 UTC start.
@@ -95,8 +98,10 @@ def stage(root: Path, *, build: bool = False, commit_build: bool = True, build_d
 
     init_repo(root)
     in_sample(root)
+    commit(root, "in-sample result", heldout.IN_SAMPLE)
+    git(root, "checkout", "-q", "-b", "judge-heldout")
     heldout.freeze()
-    commit(root, "freeze", heldout.IN_SAMPLE, heldout.FREEZE)
+    commit(root, "freeze", heldout.FREEZE)
     add_sources(root)
     heldout.mark([9016, 9017])
     commit(root, "runs", "runs")
