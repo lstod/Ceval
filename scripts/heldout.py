@@ -6,6 +6,8 @@
     scripts/heldout.py dryrun                    the pool, the floors, and whether seed 9018 is needed
     scripts/heldout.py build                     select the set and write it with its sha, once
     scripts/heldout.py kit --chunk N --dest DIR  one chunk's kit for one labeller session
+    scripts/heldout.py audit --transcript P --allowed-dir D --labeller a --chunk N --subagent-model NAME
+                                                 audit one labeller attempt and keep it
     scripts/heldout.py report                    print the result; warn if the judge has moved
 
 Each step prints JSON on success and exits 2 with a one-line reason when it refuses. The
@@ -49,6 +51,11 @@ def _kit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _audit(args: argparse.Namespace) -> int:
+    print(json.dumps(heldout.audit(args.transcript, args.allowed_dir, args.labeller, args.chunk, args.subagent_model)))
+    return 0
+
+
 def _report(_args: argparse.Namespace) -> int:
     text, warning = heldout.report()
     print(text)
@@ -79,6 +86,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--chunk", type=int, required=True)
     p.add_argument("--dest", required=True)
     p.set_defaults(handler=_kit)
+
+    p = sub.add_parser("audit", help="audit one labeller attempt and keep its labels")
+    p.add_argument("--transcript", required=True, help="the labeller subagent's ended transcript (.jsonl)")
+    p.add_argument("--allowed-dir", required=True, help="the directory the kit was copied to")
+    p.add_argument("--labeller", required=True, help="a or b")
+    p.add_argument("--chunk", type=int, required=True)
+    # Not required=True: a missing model must exit 2 through the same refusal as an empty one.
+    p.add_argument("--subagent-model", default=None, help="the orchestrator's own model name")
+    p.set_defaults(handler=_audit)
 
     p = sub.add_parser("report", help="print the summary")
     p.set_defaults(handler=_report)

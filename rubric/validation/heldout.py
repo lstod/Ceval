@@ -1192,6 +1192,79 @@ def kit(chunk_n: int, dest: str | Path) -> dict[str, Any]:
     return {"chunk": chunk_n, "cases": len(ids), "dest": str(target)}
 
 
+# --- labeller audits ---------------------------------------------------------------------------
+
+LABELLERS = ("a", "b")
+MAX_ATTEMPTS = 3
+MODEL_SOURCE = "declared by orchestrator"
+AUDIT_NAME = re.compile(r"labeller_([ab])_chunk(\d+)_attempt(\d+)_audit\.json")
+
+
+def labels_rel(labeller: str, chunk_n: int, attempt: int, *, audit: bool = False) -> str:
+    suffix = "_audit.json" if audit else ".jsonl"
+    return f"{LABELS}/labeller_{labeller}_chunk{chunk_n}_attempt{attempt}{suffix}"
+
+
+def read_audits() -> dict[tuple[str, int], dict[int, dict[str, Any]]]:
+    """Every audit file by (labeller, chunk), then attempt."""
+    out: dict[tuple[str, int], dict[int, dict[str, Any]]] = {}
+    for p in sorted(path(LABELS).glob("*_audit.json")):
+        m = AUDIT_NAME.fullmatch(p.name)
+        if m:
+            out.setdefault((m[1], int(m[2])), {})[int(m[3])] = json.loads(p.read_text())
+    return out
+
+
+def audit(transcript: str | Path, allowed_dir: str | Path, labeller: str, chunk_n: int,
+          subagent_model: str | None) -> dict[str, Any]:
+    """Audit one labeller attempt and keep it: the audit, and a byte copy of its labels if any.
+
+    Every attempt is kept, failed ones included, so a chunk's history can't be tidied into a
+    single clean run. The model is declared, not detected: subagent transcripts record none.
+    """
+    from rubric.validation import labeller_audit as la
+
+    model = (subagent_model or "").strip()
+    if not model:
+        raise Refused("--subagent-model is required: the orchestrator's model, the same string every time")
+    if labeller not in LABELLERS:
+        raise Refused(f"labeller must be one of {', '.join(LABELLERS)}")
+    sha_gate()
+    ids = read_chunks().get(str(chunk_n))
+    if ids is None:
+        raise Refused(f"chunk {chunk_n} is not in {BLIND}/{CHUNKS_FILE}")
+
+    audits = read_audits()
+    attempts = audits.get((labeller, chunk_n), {})
+    attempt = max(attempts, default=0) + 1
+    if attempts and attempts[attempt - 1].get("ok") and attempts[attempt - 1].get("complete"):
+        raise Refused(f"labeller {labeller} chunk {chunk_n} attempt {attempt - 1} is ok and complete; no further attempt")
+    if attempt > MAX_ATTEMPTS:
+        raise Refused(f"labeller {labeller} chunk {chunk_n} has had {MAX_ATTEMPTS} attempts")
+
+    prompt = (path(BLIND) / PROMPT).read_text()
+    try:
+        result = la.audit(transcript, allowed_dir, prompt, ids)
+    except la.AuditError as exc:
+        raise Refused(str(exc)) from exc
+    used = {a.get("subagent_id") for per in audits.values() for a in per.values()}
+    if result["subagent_id"] in used:
+        raise Refused(f"subagent {result['subagent_id']} already has an audit; each attempt is a fresh subagent")
+    labels = Path(la.canonical(str(allowed_dir))) / la.LABELS_FILE
+    data = labels.read_bytes() if result["labels_sha256"] is not None else None
+    if data is not None and sha256_bytes(data) != result["labels_sha256"]:
+        raise Refused(f"{la.LABELS_FILE} changed while it was audited; audit again once the labeller has finished")
+
+    record = {**result, "labeller": labeller, "chunk": chunk_n, "attempt": attempt,
+              "subagent_model": model, "subagent_model_source": MODEL_SOURCE}
+    path(LABELS).mkdir(parents=True, exist_ok=True)
+    if data is not None:
+        path(labels_rel(labeller, chunk_n, attempt)).write_bytes(data)
+    path(labels_rel(labeller, chunk_n, attempt, audit=True)).write_text(json.dumps(record, indent=2) + "\n")
+    return {k: record[k] for k in ("labeller", "chunk", "attempt", "subagent_id", "ok", "complete", "n_labelled",
+                                   "prompt_matches", "paths_outside_allowed", "disallowed_tools", "labels_sha256")}
+
+
 def report() -> tuple[str, str | None]:
     """(summary for stdout, warning for stderr or None). Never refuses: a moved judge only warns."""
     if not path(FREEZE).exists():

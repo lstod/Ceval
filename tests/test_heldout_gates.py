@@ -85,6 +85,8 @@ BREAKS = {
 # Each gated subcommand, as argv given a fresh output directory outside the repository.
 COMMANDS = {
     "kit": lambda out: ["kit", "--chunk", "1", "--dest", str(out)],
+    "audit": lambda out: ["audit", "--transcript", str(out / "t.jsonl"), "--allowed-dir", str(out),
+                          "--labeller", "a", "--chunk", "1", "--subagent-model", "test-model"],
 }
 
 

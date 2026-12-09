@@ -104,6 +104,62 @@ def stage(root: Path, *, build: bool = False, commit_build: bool = True, build_d
     return root
 
 
+TRANSCRIPTS = FIXTURES / "transcripts"
+FIXTURE_TIME = "Wednesday, Dec 9, 2026, 3:05 AM (UTC-7)"
+
+
+def _fill(value, subs: dict[str, str]):
+    if isinstance(value, str):
+        for key, text in subs.items():
+            value = value.replace(key, text)
+        return value
+    if isinstance(value, list):
+        return [_fill(v, subs) for v in value]
+    if isinstance(value, dict):
+        return {k: _fill(v, subs) for k, v in value.items()}
+    return value
+
+
+def transcript(fixture: str, where: Path, stem: str, allowed: Path, prompt: str, timestamp: str | None = None) -> Path:
+    """A fixture transcript filled in for `allowed`, at `where/agent-transcripts/orch/subagents/<stem>.jsonl`.
+
+    `{PROMPT}` becomes `prompt` with its `{DIR}` filled; `{HOME}` is the home directory, filled
+    here so no fixture holds one.
+    """
+    lines = (TRANSCRIPTS / f"{fixture}.jsonl").read_text().splitlines()
+    records = [json.loads(line) for line in lines if line.strip()]
+    first = {"{PROMPT}": prompt.replace("{DIR}", str(allowed)).strip(), FIXTURE_TIME: timestamp or FIXTURE_TIME}
+    then = {"{DIR}": str(allowed), "{HOME}": str(Path.home())}
+    records = [_fill(_fill(r, first), then) for r in records]
+    out = where / "agent-transcripts" / "orch" / "subagents" / f"{stem}.jsonl"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("".join(json.dumps(r) + "\n" for r in records))
+    return out
+
+
+def session(where: Path, labeller: str, chunk: int, *, labels=None, passed=True, fixture: str = "clean",
+            stem: str | None = None, model: str = "test-model", timestamp: str | None = None) -> dict:
+    """One labeller attempt end to end: kit, labels, transcript, audit. `labels=False` writes none.
+
+    `where` is outside the repository; heldout.ROOT points at a built, committed repository.
+    """
+    import uuid
+
+    from rubric.validation import heldout
+
+    stem = stem or f"{labeller}-{chunk}-{uuid.uuid4().hex[:8]}"
+    allowed = where / f"kit-{stem}"
+    heldout.kit(chunk, allowed)
+    allowed = allowed.resolve()
+    if labels is None:
+        labels = [{"id": i, "passed": passed, "note": "q"} for i in heldout.read_chunks()[str(chunk)]]
+    if labels is not False:
+        (allowed / "labels.jsonl").write_text("".join(json.dumps(r) + "\n" for r in labels))
+    prompt = (heldout.path(heldout.BLIND) / heldout.PROMPT).read_text()
+    t = transcript(fixture, where, stem, allowed, prompt, timestamp)
+    return heldout.audit(t, allowed, labeller, chunk, model)
+
+
 def cli():
     """scripts/heldout.py as a module, so tests call main(argv) and read its exit code."""
     spec = importlib.util.spec_from_file_location("_heldout_cli", CEVAL / "scripts" / "heldout.py")

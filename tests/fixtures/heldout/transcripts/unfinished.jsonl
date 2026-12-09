@@ -1,0 +1,2 @@
+{"role": "user", "message": {"content": [{"type": "text", "text": "<timestamp>Wednesday, Dec 9, 2026, 3:05 AM (UTC-7)</timestamp>\n<user_query>\n{PROMPT}\n</user_query>"}]}}
+{"role": "assistant", "message": {"content": [{"type": "text", "text": "Working."}, {"type": "tool_use", "name": "Read", "input": {"path": "{DIR}/labelling_guide.md"}}]}}
