@@ -1026,3 +1026,39 @@ def test_ac16_check_pin_malformed(decide, pinned, tmp_path, text):
     out = tmp_path / "pin" / "decision.json"
     code = decide.main(["check-pin", "--head-pin", str(tmp_path / "head-pin"), "--out", str(out)])
     assert code == 2 and json.loads(out.read_text())["reasons"][0].startswith("no valid Ceval pin:")
+
+
+# -- AC-17 --------------------------------------------------------------------------------
+
+
+def test_ac17_stored_sonnet_4_5_runs(decide, monkeypatch, tmp_path):
+    """AC-17: the 30 stored Sonnet 4.5 triage runs, decided offline: the regression fires.
+
+    Only the prereg and time checks are stubbed: the stored runs predate the tag and have no
+    started_at. Everything else -- scoring, counting, the prompt rebuild, mode and shape (the
+    stored runs have no shape key) -- runs for real.
+    """
+    rule = {**RULE, "model": config.SONNET_4_5}
+    monkeypatch.setattr(decide, "check_prereg", prereg_ok(decide, rule))
+    monkeypatch.setattr(decide, "check_runs_after_prereg", lambda arms, tagger_date: [])
+    out = tmp_path / "decision.json"
+    code = decide.main(["decide", "--baseline", "baseline", "--variant", "regression", "--out", str(out)])
+    d = json.loads(out.read_text())
+
+    assert code == 1 and d["outcome"] == "fail" and d["exit_code"] == 1
+    assert all(e["ok"] for e in d["integrity"]), [e for e in d["integrity"] if not e["ok"]]
+    h = d["headline"]
+    assert h["baseline"] == {"pass": 15, "n": 15} and h["variant"] == {"pass": 2, "n": 15}
+    assert h["p"] == pytest.approx(8.7675e-7, rel=1e-4) and h["fired"]
+
+    union = guard(d, "examine.union_matches_triggers")
+    assert union["baseline"] == {"pass": 14, "n": 15} and union["variant"] == {"pass": 0, "n": 15}
+    assert union["p"] == pytest.approx(1.0315e-7, rel=1e-4)
+    assert union["fired"] and union["holm_rank"] == 1
+    others = [g for g in d["guards"] if g["criterion"] != "examine.union_matches_triggers"]
+    assert len(others) == 11 and all(g["p"] == 1.0 and not g["fired"] for g in others)
+
+    assert d["cost_usd"]["total"] == pytest.approx(2.9403, abs=0.0001)
+    assert d["arms"]["variant"]["overridden_skills"] == ["assemble-delivery-pack"]
+    assert d["arms"]["baseline"]["runs"] == d["arms"]["variant"]["runs"] == 15
+    no_absolute_paths(d)
