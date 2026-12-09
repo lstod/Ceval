@@ -1424,7 +1424,7 @@ def score(provider_name: str | None = None) -> dict[str, Any]:
             record = crash_record(run, batch, wanted[key], frozen_sha, exc, *crash)
             _append(CRASHES, record)
             new_crashes += 1
-            cost += record["cost_usd"]
+            cost += record["cost_usd"] or 0.0
             crashed[key] = crashed.get(key, 0) + 1
             if crashed[key] >= 2:
                 _append(JUDGE_LOG, crashed_row(run, batch, wanted[key], frozen_sha))
@@ -1517,9 +1517,30 @@ def judge_crash(exc: BaseException) -> tuple[Any, int] | None:
     return frame, tb.tb_lineno
 
 
+USAGE_FIELDS = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
+
+
+def _measured_usage(frame: Any) -> Any | None:
+    """The frame's `usage` when it already holds the reply's billed tokens, else None.
+
+    A crash before `judge()` adds the reply's usage would leave the frame's total stale, and a
+    reply with no usage has nothing to price. Either way the cost was billed but not measured.
+    """
+    usage = frame.f_locals.get("usage")
+    billed = getattr(frame.f_locals["reply"], "usage", None)
+    counts = [(getattr(usage, f, None), getattr(billed, f, None)) for f in USAGE_FIELDS]
+    if not all(isinstance(u, int) and isinstance(b, int) for u, b in counts):
+        return None
+    if not any(b for _, b in counts) or any(u < b for u, b in counts):
+        return None
+    return usage
+
+
 def crash_record(run: str, batch: str, rows: list[dict[str, Any]], frozen_sha: str, exc: BaseException,
                  frame: Any, line: int) -> dict[str, Any]:
-    usage = frame.f_locals["usage"]
+    """A null `usage` and `cost_usd` mark a billed call whose cost is not measured: `agree`
+    counts it in `judge_crashes.unmeasured`, and the spend ledger carries an estimate."""
+    usage = _measured_usage(frame)
     reply = frame.f_locals["reply"]
     return {
         "run": run,
@@ -1530,8 +1551,8 @@ def crash_record(run: str, batch: str, rows: list[dict[str, Any]], frozen_sha: s
         "crashed_at": utc_now(),
         "error": f"{type(exc).__name__}: {exc}",
         "where": f"rubric/judge.py:{line}",
-        "usage": usage.as_dict(),
-        "cost_usd": round(usage.cost(config.JUDGE), 6),
+        "usage": None if usage is None else usage.as_dict(),
+        "cost_usd": None if usage is None else round(usage.cost(config.JUDGE), 6),
         "tool_input": [use.input for use in reply.tool_uses if use.name == "score"],
         "backfilled": False,
     }

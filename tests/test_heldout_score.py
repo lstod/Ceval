@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -321,3 +322,62 @@ def test_backfill_crash_refuses_a_second_backfill(repo):
     with pytest.raises(heldout.Refused, match="already has a backfilled record"):
         heldout.backfill_crash(*second, "AttributeError: x", "rubric/judge.py:354", "2030-01-01T00:00:00Z")
     assert len(_crashes(repo)) == 1
+
+
+# --- a crash record's usage is the reply's billed usage, or null ---------------------------------
+
+
+def _frame(usage, reply_usage=None, has_usage=True):
+    reply = types.SimpleNamespace(tool_uses=[provider.ToolUse(id="t", name="score", input={"verdicts": "[]"})])
+    if has_usage:
+        reply.usage = reply_usage
+    local = {"reply": reply}
+    if usage is not None:
+        local["usage"] = usage
+    return types.SimpleNamespace(f_locals=local)
+
+
+def _record(frame):
+    rows = heldout.read_set()[:1]
+    return heldout.crash_record(rows[0]["run"], rows[0]["batch"], rows, "ab" * 32,
+                                AttributeError("'str' object has no attribute 'get'"), frame, 354)
+
+
+BILLED = provider.Usage(input_tokens=1000, output_tokens=100)
+
+
+def test_crash_record_measures_usage_that_includes_the_reply(repo):
+    record = _record(_frame(BILLED, BILLED))
+    assert record["usage"] == BILLED.as_dict()
+    assert record["cost_usd"] == round(BILLED.cost(config.JUDGE), 6) > 0
+
+
+@pytest.mark.parametrize("frame", [
+    _frame(provider.Usage(), BILLED),                          # crashed before the reply's usage was added
+    _frame(None, BILLED),                                       # no usage in the frame at all
+    _frame(BILLED, None),                                       # the reply carries no usage
+    _frame(BILLED, has_usage=False),                            # the reply has no usage attribute
+    _frame(provider.Usage(), provider.Usage()),                 # the provider reported no tokens
+    _frame(BILLED, types.SimpleNamespace(input_tokens="1000")),  # not a token count
+], ids=["stale", "no-frame-usage", "reply-usage-none", "no-reply-usage", "zero-tokens", "not-a-count"])
+def test_crash_record_leaves_unmeasured_usage_null(repo, frame):
+    record = _record(frame)
+    assert record["usage"] is None and record["cost_usd"] is None
+    assert record["tool_input"] == [{"verdicts": "[]"}]
+    assert record["error"] == "AttributeError: 'str' object has no attribute 'get'"
+
+
+def test_an_unmeasured_crash_counts_as_unmeasured(repo, monkeypatch):
+    real = heldout.crash_record
+
+    def stale(run, batch, rows, sha, exc, frame, line):
+        frame = types.SimpleNamespace(f_locals={**frame.f_locals, "usage": provider.Usage()})
+        return real(run, batch, rows, sha, exc, frame, line)
+
+    monkeypatch.setattr(heldout, "crash_record", stale)
+    _use(monkeypatch, FakeProvider(garble={0}))
+    out = heldout.score()
+    assert out["crashes"] == 1 and out["pending"]
+    record = heldout.read_crashes()[0]
+    assert record["usage"] is None and record["cost_usd"] is None and record["backfilled"] is False
+    assert out["cost_usd"] == round(sum(r["cost_usd"] for r in heldout.read_judge_log()), 6)
