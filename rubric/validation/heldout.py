@@ -29,6 +29,7 @@ import re
 import subprocess
 import sys
 import types
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from statistics import NormalDist
@@ -37,6 +38,9 @@ from typing import Any
 from eval import config
 
 ROOT = config.CEVAL_ROOT
+# Where the judge's files are hashed from. The same as ROOT in the real repository; tests point
+# both at a temporary repository that commits its own copies of the judge files.
+JUDGE_ROOT = config.CEVAL_ROOT
 
 VALIDATION = "rubric/validation"
 FREEZE = f"{VALIDATION}/heldout-freeze.json"
@@ -49,7 +53,12 @@ COPIES = f"{VALIDATION}/heldout-runs"
 BLIND = f"{VALIDATION}/heldout-blind"
 LABELS = f"{VALIDATION}/heldout-labels"
 JUDGE_LOG = f"{VALIDATION}/heldout-judge.jsonl"
+CRASHES = f"{VALIDATION}/heldout-judge-crashes.jsonl"
 AGREEMENT = f"{VALIDATION}/heldout-agreement.json"
+FREEZE_2 = f"{VALIDATION}/heldout-freeze-2.json"
+JUDGE_LOG_2 = f"{VALIDATION}/heldout-judge-2.jsonl"
+CRASHES_2 = f"{VALIDATION}/heldout-judge-crashes-2.jsonl"
+AGREEMENT_2 = f"{VALIDATION}/heldout-agreement-2.json"
 SCORES = "scorecard/scores.jsonl"
 README = "README.md"
 RUBRIC_MD = "rubric/rubric.md"
@@ -69,6 +78,30 @@ MARKER_TEXT = (
 )
 
 TS_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+
+
+@dataclass(frozen=True)
+class Freeze:
+    """One of the two named freezes of this set and the files it owns. The set, its sha256, the
+    build, the blind kit and the labels are shared; a third freeze is refused, not supported."""
+
+    n: int
+    freeze: str
+    judge_log: str
+    crashes: str
+    agreement: str
+
+
+FIRST = Freeze(1, FREEZE, JUDGE_LOG, CRASHES, AGREEMENT)
+SECOND = Freeze(2, FREEZE_2, JUDGE_LOG_2, CRASHES_2, AGREEMENT_2)
+
+# The judge-heldout branch, fixed by commit. `git merge-base main HEAD` is HEAD itself once that
+# branch is merged, which left every first-freeze range empty, so the first freeze's checks are
+# anchored here instead. Tests patch these to commits of their temporary repositories.
+FIRST_BASE = "b8429a759ed9ff42adb4cf62d328e541f309e61d"
+FIRST_TIP = "b2bcc1e883051729515e95d19ad4b220c6c5f84f"
+FIRST_MERGE = "efd31fc571239efb222069255865c912c3737120"
+FIRST_FREEZE_COMMIT = "31fadc360710fe8f68a975d943ffb20921d91c50"
 
 
 class Refused(Exception):
@@ -154,7 +187,7 @@ def judge_files() -> dict[str, Path]:
         rel = file.relative_to(root).as_posix()
         if rel == "eval/config.py":
             continue
-        out[rel] = file
+        out[rel] = JUDGE_ROOT / rel
     return dict(sorted(out.items()))
 
 
@@ -169,10 +202,123 @@ def judge_doc() -> dict[str, Any]:
     }
 
 
-def judge_sha() -> str:
-    doc = judge_doc()
+def _doc_sha(doc: dict[str, Any]) -> str:
     text = json.dumps(doc, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return sha256_bytes(text.encode("utf-8"))
+
+
+def judge_sha() -> str:
+    return _doc_sha(judge_doc())
+
+
+def class_source(text: str, name: str) -> str | None:
+    """Top-level class `name` in `text`, as `inspect.getsource` gives it: from its first decorator
+    (or the `class` line) to the end of its block, by the same `inspect.getblock`."""
+    import ast
+
+    lines = text.splitlines(keepends=True)
+    for node in ast.parse(text).body:
+        if isinstance(node, ast.ClassDef) and node.name == name:
+            start = min([node.lineno] + [d.lineno for d in node.decorator_list]) - 1
+            return "".join(inspect.getblock(lines[start:]))
+    return None
+
+
+def judge_sha_at(commit: str, record: dict[str, Any]) -> str:
+    """The judge sha of `record`'s files, the `Run` class and model, from the bytes committed at
+    `commit` rather than the working tree, so a past sha can be recomputed after the judge moved."""
+    files: dict[str, str] = {}
+    for rel in record["files"]:
+        data = _git_bytes("show", f"{commit}:{rel}")
+        if data is None:
+            raise CheckFailed(f"judge: {rel} is not committed at {commit[:12]}")
+        files[rel] = sha256_bytes(data)
+    source = _git_bytes("show", f"{commit}:rubric/deterministic.py")
+    run = class_source(source.decode("utf-8"), "Run") if source is not None else None
+    if run is None:
+        raise CheckFailed(f"judge: rubric/deterministic.py at {commit[:12]} has no class Run")
+    return _doc_sha({"schema": 2, "judge_model": record["judge_model"], "files": files,
+                     "source": {"rubric.deterministic.Run": run}})
+
+
+# --- the parse fix --------------------------------------------------------------------------------
+
+JUDGE_PY = "rubric/judge.py"
+
+
+def fix_commit() -> str:
+    """The one commit after the first freeze that touches rubric/judge.py: the parse fix.
+
+    A second such commit, a merge, or a fix commit that touches anything else would let a change
+    to how the judge judges ride in beside the change to how it reads a reply, so each is refused.
+    """
+    commits = _git("rev-list", f"{FIRST_FREEZE_COMMIT}..HEAD", "--", JUDGE_PY, check=False).stdout.split()
+    if len(commits) != 1:
+        raise CheckFailed(f"parse fix: {len(commits)} commits after {FIRST_FREEZE_COMMIT[:12]} touch {JUDGE_PY}, not 1")
+    fix = commits[0]
+    if len(_git("rev-list", "--parents", "-n", "1", fix).stdout.split()) != 2:
+        raise CheckFailed(f"parse fix: the commit touching {JUDGE_PY}, {fix[:12]}, is a merge")
+    touched = _names("show", "--name-only", "--format=", fix)
+    if touched != [JUDGE_PY]:
+        other = next((p for p in touched if p != JUDGE_PY), JUDGE_PY)
+        raise CheckFailed(f"parse fix: the fix commit {fix[:12]} touches {other} besides {JUDGE_PY}")
+    return fix
+
+
+def reply_statement(source: str) -> tuple[int, int] | None:
+    """First and last line of the `for use in reply.tool_uses:` statement inside `judge()`."""
+    import ast
+
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.FunctionDef) and node.name == "judge":
+            for inner in ast.walk(node):
+                if isinstance(inner, ast.For) and ast.unparse(inner.iter) == "reply.tool_uses":
+                    return inner.lineno, inner.end_lineno
+    return None
+
+
+def _committed_text(commit: str, rel: str, check: str) -> str:
+    data = _git_bytes("show", f"{commit}:{rel}")
+    if data is None:
+        raise CheckFailed(f"{check}: {rel} is not committed at {commit[:12]}")
+    return data.decode("utf-8")
+
+
+def check_parse_fix_only() -> None:
+    """The fix changed the reply-reading statement of `judge()` and nothing else the judge sha covers
+    (Gate 1 Q1), compared with the first freeze from committed bytes. Raises CheckFailed naming the
+    first difference."""
+    fix = fix_commit()
+    before = _committed_text(FIRST_FREEZE_COMMIT, JUDGE_PY, "parse fix")
+    after = _committed_text(fix, JUDGE_PY, "parse fix")
+    spans = reply_statement(before), reply_statement(after)
+    if None in spans:
+        which = FIRST_FREEZE_COMMIT if spans[0] is None else fix
+        raise CheckFailed(f"parse fix: {JUDGE_PY} at {which[:12]} has no `for use in reply.tool_uses:` in judge()")
+    (b_start, b_end), (a_start, a_end) = spans
+    b_lines, a_lines = before.splitlines(keepends=True), after.splitlines(keepends=True)
+    for i, (x, y) in enumerate(zip(b_lines[:b_start - 1], a_lines[:a_start - 1]), start=1):
+        if x != y:
+            raise CheckFailed(f"parse fix: {JUDGE_PY} line {i} differs before the reply-reading statement")
+    if b_start != a_start:
+        raise CheckFailed(f"parse fix: {JUDGE_PY} has a different number of lines before the reply-reading statement")
+    if b_lines[b_end:] != a_lines[a_end:]:
+        offset = next((i for i, (x, y) in enumerate(zip(b_lines[b_end:], a_lines[a_end:])) if x != y),
+                      min(len(b_lines) - b_end, len(a_lines) - a_end))
+        raise CheckFailed(f"parse fix: {JUDGE_PY} line {a_end + offset + 1} differs after the reply-reading statement")
+    if _git("diff", "--quiet", FIRST_FREEZE_COMMIT, "HEAD", "--", "eval/provider.py", check=False).returncode != 0:
+        raise CheckFailed(f"parse fix: eval/provider.py changed after {FIRST_FREEZE_COMMIT[:12]}")
+    first_run = class_source(_committed_text(FIRST_FREEZE_COMMIT, "rubric/deterministic.py", "parse fix"), "Run")
+    for commit in (fix, "HEAD"):
+        if class_source(_committed_text(commit, "rubric/deterministic.py", "parse fix"), "Run") != first_run:
+            raise CheckFailed(f"parse fix: the Run class differs at {commit[:12]} from {FIRST_FREEZE_COMMIT[:12]}")
+    first = frozen(FIRST)
+    if sorted(judge_files()) != first["files"]:
+        raise CheckFailed(f"parse fix: judge_files() is {sorted(judge_files())}, not the first freeze's {first['files']}")
+    records = [first] + ([frozen(SECOND)] if path(FREEZE_2).exists() else [])
+    for record in records:
+        if record["judge_model"] != config.JUDGE:
+            raise CheckFailed(f"parse fix: config.JUDGE {config.JUDGE!r} is not the frozen {record['judge_model']!r}")
 
 
 def freeze(ruling: str | None = None) -> dict[str, Any]:
@@ -215,23 +361,103 @@ def freeze(ruling: str | None = None) -> dict[str, Any]:
     return {"judge_sha": sha, "judge_model": record["judge_model"], "files": record["files"]}
 
 
-def frozen() -> dict[str, Any]:
-    target = path(FREEZE)
+STATEMENT = ("This judge scores the same 32 held-out pairs once. Its figure is reported as measured, whatever it "
+             "is, beside 29/32 under judge sha b0ad73508a41, and is never re-run.")
+SECOND_RULING = ("judge-verdicts-string Gate 1, gate-keeper efe8ab02, 2026-12-09: a narrow, disclosed exception "
+                 "to the judge-heldout non-goal")
+PLANNED_USD = "about 1.06-1.10"
+FREEZE_NAME = re.compile(r"heldout-freeze[^/]*\.json")
+
+
+def freeze_files() -> list[str]:
+    """Every `rubric/validation/heldout-freeze*.json`, tracked or in the working tree."""
+    tracked = _names("ls-files", "--", f"{VALIDATION}/")
+    present = [p.relative_to(ROOT).as_posix() for p in path(VALIDATION).glob("heldout-freeze*.json")]
+    return sorted({p for p in tracked + present if FREEZE_NAME.fullmatch(p.rsplit("/", 1)[-1])})
+
+
+def freeze_second() -> dict[str, Any]:
+    """Write heldout-freeze-2.json once: the parse-fixed judge's sha and the statement that its one
+    scoring is reported whatever it gives, before any provider call. Writes nothing when it refuses."""
+    others = [p for p in freeze_files() if p != FREEZE]
+    if others:
+        raise Refused(f"{others[0]} exists; there are exactly two freezes")
+    if not path(FREEZE).exists():
+        raise Refused(f"{FREEZE} is missing; there is no first freeze to re-score beside")
+    if config.JUDGE != FROZEN_MODEL:
+        raise Refused(f"config.JUDGE is {config.JUDGE!r}; the held-out set is for {FROZEN_MODEL!r}")
+    first = frozen(FIRST)
+    sha = judge_sha()
+    if sha == first["judge_sha"]:
+        raise Refused(f"judge sha {sha[:12]} is the first freeze's; there is no parse fix to freeze")
+    try:
+        fix = fix_commit()
+        check_parse_fix_only()
+    except CheckFailed as exc:
+        raise Refused(str(exc)) from exc
+    dirty = subprocess.run(["git", "diff", "--quiet", "HEAD", "--", JUDGE_PY, "eval/provider.py",
+                            "rubric/deterministic.py"], cwd=JUDGE_ROOT, capture_output=True)
+    if dirty.returncode != 0:
+        raise Refused("rubric/judge.py, eval/provider.py or rubric/deterministic.py differs from HEAD; "
+                      "commit the bytes the sha covers first")
+    for rel in (JUDGE_LOG_2, CRASHES_2):
+        if path(rel).exists():
+            raise Refused(f"{rel} exists before the second freeze")
+    if not path(AGREEMENT).exists():
+        raise Refused(f"{AGREEMENT} is missing; the first figure is not published")
+    done = _git("merge-base", "main", "HEAD", check=False)
+    branch_base = done.stdout.strip()
+    if done.returncode != 0 or not branch_base or not _ancestor(FIRST_MERGE, branch_base):
+        raise Refused(f"git merge-base main HEAD ({branch_base[:12] or 'none'}) does not contain FIRST_MERGE "
+                      f"{FIRST_MERGE[:12]}")
+
+    doc = judge_doc()
+    agreed = json.loads(path(AGREEMENT).read_text())["judge_vs"]["consensus"]["agreement"]
+    record = {
+        "freeze": 2,
+        "judge_sha": sha,
+        "judge_model": doc["judge_model"],
+        "files": sorted(doc["files"]),
+        "source": sorted(doc["source"]),
+        "frozen_at": utc_now(),
+        "base_commit": head(),
+        "branch_base": branch_base,
+        "first_freeze": {"path": FREEZE, "commit": FIRST_FREEZE_COMMIT, "judge_sha": first["judge_sha"],
+                         "agreement": AGREEMENT, "published_in": FIRST_MERGE, "figure": f"{agreed['k']}/{agreed['n']}"},
+        "fix_commit": fix,
+        "fix_parent_sha": judge_sha_at(_git("rev-parse", f"{fix}^").stdout.strip(), first),
+        "ruling": SECOND_RULING,
+        "statement": STATEMENT,
+        "planned": {"calls": len(needed_calls()), "usd": PLANNED_USD},
+        "in_sample_no_verdict": first["in_sample_no_verdict"],
+        "no_verdict_ruling": first["no_verdict_ruling"],
+    }
+    path(FREEZE_2).write_text(json.dumps(record, indent=2) + "\n")
+    return {"judge_sha": sha, "judge_model": record["judge_model"], "files": record["files"], "fix_commit": fix}
+
+
+def frozen(which: Freeze = FIRST) -> dict[str, Any]:
+    target = path(which.freeze)
     if not target.exists():
-        raise Refused(f"{FREEZE} does not exist; run freeze first")
+        raise Refused(f"{which.freeze} does not exist; run freeze first")
     return json.loads(target.read_text())
 
 
-def freeze_gate() -> dict[str, Any]:
-    record = frozen()
+def freeze_gate(which: Freeze = FIRST, *, compare_sha: bool = True) -> dict[str, Any]:
+    """`which`'s record, refusing a moved judge or missing verdicts with no ruling.
+
+    `verify` passes `compare_sha=False` for the first freeze once the judge has a parse fix: it
+    compares the first sha at the fix's parent from committed bytes instead (step 2).
+    """
+    record = frozen(which)
     current = judge_sha()
-    if current != record["judge_sha"]:
+    if compare_sha and current != record["judge_sha"]:
         raise Refused(
             f"judge sha {current} differs from frozen {record['judge_sha']}; the held-out set "
             f"measures the frozen judge only"
         )
     if record.get("in_sample_no_verdict", 0) > 0 and not record.get("no_verdict_ruling"):
-        raise Refused(f"{FREEZE} records in-sample missing verdicts and no ruling")
+        raise Refused(f"{which.freeze} records in-sample missing verdicts and no ruling")
     return record
 
 
@@ -1376,58 +1602,156 @@ def check_label_timing() -> None:
 NO_VERDICT = "the judge returned no verdict for this criterion"
 
 
-def read_judge_log() -> list[dict[str, Any]]:
-    if not path(JUDGE_LOG).exists():
+def read_judge_log(which: Freeze = FIRST) -> list[dict[str, Any]]:
+    if not path(which.judge_log).exists():
         return []
-    return [json.loads(line) for line in path(JUDGE_LOG).read_text().splitlines() if line.strip()]
+    return [json.loads(line) for line in path(which.judge_log).read_text().splitlines() if line.strip()]
 
 
-def score(provider_name: str | None = None) -> dict[str, Any]:
+SCORE_ITEM_STRINGS = ("criterion", "reason", "quotation")
+
+
+def _schema_item(item: Any) -> bool:
+    return (isinstance(item, dict) and isinstance(item.get("passed"), bool)
+            and all(isinstance(item.get(k), str) for k in SCORE_ITEM_STRINGS))
+
+
+def verdicts_shape(value: dict[str, Any]) -> str:
+    """How `judge()`'s parse rule reads one `score` tool use's input: "missing", "list", "string"
+    (decodes to a list of schema-matching objects), "bad_string" (any other string) or "other"."""
+    if "verdicts" not in value:
+        return "missing"
+    raw = value["verdicts"]
+    if isinstance(raw, list):
+        return "list"
+    if not isinstance(raw, str):
+        return "other"
+    try:
+        decoded = json.loads(raw)
+    except ValueError:
+        return "bad_string"
+    if isinstance(decoded, list) and all(_schema_item(item) for item in decoded):
+        return "string"
+    return "bad_string"
+
+
+def reread_verdicts(tool_input: list[dict[str, Any]], batch: str) -> dict[str, dict[str, bool]]:
+    """`judge()`'s reading of one reply's `score` inputs, per criterion of `batch`: `passed` and
+    `judge_error` as `score` writes them. Raises ValueError where `judge()` raises.
+
+    A duplicate of the parse rule rather than a call into it, so a stored reply can be re-read
+    without a provider; a table test pins the two together.
+    """
+    from rubric import judge as judge_mod
+
+    expected = {cid for cid, _ in dict(judge_mod.BATCHES)[batch]}
+    read: dict[str, dict[str, bool]] = {}
+    for value in tool_input:
+        shape = verdicts_shape(value)
+        if shape in ("bad_string", "other"):
+            raise ValueError(f"score verdicts has shape {shape!r}, which judge() does not read")
+        items = json.loads(value["verdicts"]) if shape == "string" else value.get("verdicts", [])
+        for item in items:
+            if not isinstance(item, dict):
+                raise ValueError("score verdicts is a list with an item that is not an object")
+            cid = item.get("criterion", "")
+            if cid not in expected:
+                continue
+            read[cid] = {"passed": bool(item.get("passed")),
+                         "judge_error": str(item.get("reason", "")) == NO_VERDICT}
+    return {cid: read.get(cid, {"passed": False, "judge_error": True}) for cid in sorted(expected)}
+
+
+def first_closed(hint: str) -> None:
+    """Refuse anything that would write the first freeze's records once the second freeze exists."""
+    if path(FREEZE_2).exists():
+        first12 = frozen(FIRST)["judge_sha"][:12] if path(FREEZE).exists() else "unknown"
+        raise Refused(f"the first freeze ({FREEZE.rsplit('/', 1)[-1]}, {first12}) is closed: "
+                      f"{FREEZE_2.rsplit('/', 1)[-1]} exists; {hint}")
+
+
+def second_gate() -> dict[str, Any]:
+    """The second freeze's record, refusing unless its file is committed, unchanged at HEAD, and the
+    judge is the one it froze."""
+    if not path(FREEZE_2).exists():
+        raise Refused(f"{FREEZE_2} does not exist; run freeze --second first")
+    if _git("ls-files", "--error-unmatch", "--", FREEZE_2, check=False).returncode != 0 or \
+            _git("diff", "--quiet", "HEAD", "--", FREEZE_2, check=False).returncode != 0:
+        raise Refused(f"{FREEZE_2} is not committed as it stands; commit it alone first")
+    return freeze_gate(SECOND)
+
+
+def score(provider_name: str | None = None, which: Freeze = FIRST) -> dict[str, Any]:
     """Judge each (run, batch) the set needs, once, appending each call as it returns.
 
     Refuses before any provider exists unless the set is the committed one, the judge is the
     frozen one and both labellers have finished every chunk: the judge reads nothing the
     labellers could have been shown afterwards. A re-run skips every call already recorded.
+
+    For the second freeze, each row also stores the reply's `score` tool inputs as received,
+    copied from `judge()`'s `reply` local by a profile hook as `judge()` returns, so `verify` can
+    re-read every verdict without a provider. A non-crash exception leaves with
+    `provider_calls`, the `judge()` invocations of this run, set on it.
     """
     from rubric import judge as judge_mod
     from rubric.deterministic import Run
 
+    if which is FIRST:
+        first_closed("score with --freeze 2")
     sha_gate()
-    frozen_sha = freeze_gate()["judge_sha"]
+    frozen_sha = (second_gate() if which is SECOND else freeze_gate())["judge_sha"]
     try:
         check_labels()
     except CheckFailed as exc:
         raise Refused(f"the labels are not finished, so the judge does not run yet: {exc}") from exc
 
     wanted = needed_calls()
-    done = {(r["run"], r["batch"]) for r in read_judge_log()}
-    crashed = crash_counts()
+    done = {(r["run"], r["batch"]) for r in read_judge_log(which)}
+    crashed = crash_counts(which)
     todo = sorted(set(wanted) - done)
 
+    captured: list[Any] = [None]
+
+    def hook(frame: Any, event: str, _arg: Any) -> None:
+        if event == "return" and frame.f_code is judge_mod.judge.__code__:
+            reply = frame.f_locals.get("reply")
+            if reply is not None:
+                captured[0] = [u.input for u in reply.tool_uses if u.name == "score"]
+
     cost = 0.0
+    calls = 0
     new_crashes = 0
     pending: list[dict[str, Any]] = []
     for run, batch in todo:
         key = (run, batch)
         if crashed.get(key, 0) >= 2:
-            _append(JUDGE_LOG, crashed_row(run, batch, wanted[key], frozen_sha))
+            _append(which.judge_log, crashed_row(run, batch, wanted[key], frozen_sha, which))
             continue
         target = Run(path(run))
+        calls += 1
+        captured[0] = None
+        previous = sys.getprofile()
         try:
-            verdicts, usage, used = judge_mod.judge(
-                target, provider_name=provider_name, model=config.JUDGE, batches=[batch]
-            )
+            if which is SECOND:
+                sys.setprofile(hook)
+            try:
+                verdicts, usage, used = judge_mod.judge(
+                    target, provider_name=provider_name, model=config.JUDGE, batches=[batch]
+                )
+            finally:
+                sys.setprofile(previous)
         except Exception as exc:
             crash = judge_crash(exc)
             if crash is None:
+                exc.provider_calls = calls
                 raise
             record = crash_record(run, batch, wanted[key], frozen_sha, exc, *crash)
-            _append(CRASHES, record)
+            _append(which.crashes, record)
             new_crashes += 1
             cost += record["cost_usd"] or 0.0
             crashed[key] = crashed.get(key, 0) + 1
             if crashed[key] >= 2:
-                _append(JUDGE_LOG, crashed_row(run, batch, wanted[key], frozen_sha))
+                _append(which.judge_log, crashed_row(run, batch, wanted[key], frozen_sha, which))
             else:
                 pending.append({"run": run, "batch": batch, "pair_ids": record["pair_ids"]})
             continue
@@ -1454,14 +1778,15 @@ def score(provider_name: str | None = None) -> dict[str, Any]:
                 for row in sorted(wanted[(run, batch)], key=lambda r: r["pair_id"])
             ],
         }
-        _append(JUDGE_LOG, record)
+        if which is SECOND:
+            record["tool_input"] = captured[0]
+        _append(which.judge_log, record)
     return {"calls": len(todo), "already_recorded": len(set(wanted) & done), "crashes": new_crashes,
-            "pending": pending, "cost_usd": round(cost, 6)}
+            "pending": pending, "cost_usd": round(cost, 6), "provider_calls": calls, "provider_errors": 0}
 
 
 # --- judge crashes ------------------------------------------------------------------------------
 
-CRASHES = f"{VALIDATION}/heldout-judge-crashes.jsonl"
 CRASHED_REASON = "the judge call crashed twice; counted as a judge error"
 CRASH_CAVEAT = "judge crashed on"
 SCORE_NO_CRASH_PATH = "scripts/score.py --judge has no crash path: the same reply stops a scoring run"
@@ -1480,16 +1805,16 @@ def needed_calls() -> dict[tuple[str, str], list[dict[str, Any]]]:
     return wanted
 
 
-def read_crashes() -> list[dict[str, Any]]:
-    target = path(CRASHES)
+def read_crashes(which: Freeze = FIRST) -> list[dict[str, Any]]:
+    target = path(which.crashes)
     if not target.exists():
         return []
     return [json.loads(line) for line in target.read_text().splitlines() if line.strip()]
 
 
-def crash_counts() -> dict[tuple[str, str], int]:
+def crash_counts(which: Freeze = FIRST) -> dict[tuple[str, str], int]:
     out: dict[tuple[str, str], int] = {}
-    for c in read_crashes():
+    for c in read_crashes(which):
         out[(c["run"], c["batch"])] = out.get((c["run"], c["batch"]), 0) + 1
     return out
 
@@ -1558,9 +1883,11 @@ def crash_record(run: str, batch: str, rows: list[dict[str, Any]], frozen_sha: s
     }
 
 
-def crashed_row(run: str, batch: str, rows: list[dict[str, Any]], frozen_sha: str) -> dict[str, Any]:
-    """The judge-log row of a call that crashed twice: every pair a judge error, nothing billed here."""
-    return {
+def crashed_row(run: str, batch: str, rows: list[dict[str, Any]], frozen_sha: str,
+                which: Freeze = FIRST) -> dict[str, Any]:
+    """The judge-log row of a call that crashed twice: every pair a judge error, nothing billed here.
+    The second freeze's rows all carry `tool_input`, null on a crashed row."""
+    row = {
         "run": run,
         "batch": batch,
         "judge_sha": frozen_sha,
@@ -1575,13 +1902,18 @@ def crashed_row(run: str, batch: str, rows: list[dict[str, Any]], frozen_sha: st
             for r in sorted(rows, key=lambda r: r["pair_id"])
         ],
     }
+    if which is SECOND:
+        row["tool_input"] = None
+    return row
 
 
 def backfill_crash(run: str, batch: str, error: str, where: str, crashed_at: str) -> dict[str, Any]:
     """Write the one crash record that came before the harness recorded crashes (T24, call 11).
 
-    Its usage, cost and tool input were never captured, so they are null.
+    Its usage, cost and tool input were never captured, so they are null. The second crash log
+    has no backfilled record, so this refuses once the second freeze exists.
     """
+    first_closed("the second crash log has no backfilled record")
     sha_gate()
     frozen_sha = freeze_gate()["judge_sha"]
     wanted = needed_calls()
@@ -1613,11 +1945,12 @@ def backfill_crash(run: str, batch: str, error: str, where: str, crashed_at: str
     return record
 
 
-def check_crashes() -> None:
-    """AC-20's crash rules over both judge logs. Returns None; raises CheckFailed on the first violation."""
-    frozen_sha = frozen()["judge_sha"]
+def check_crashes(which: Freeze = FIRST) -> None:
+    """AC-20's crash rules over `which`'s judge log and crash log. Returns None; raises CheckFailed
+    on the first violation. The second freeze allows no backfilled record at all."""
+    frozen_sha = frozen(which)["judge_sha"]
     wanted = needed_calls()
-    crashes = read_crashes()
+    crashes = read_crashes(which)
     finished = [r.get("finished_at") for r in effective_attempts().values()]
     last = max(_when(f) for f in finished) if finished and all(finished) else None
     by_key: dict[tuple[str, str], list[dict[str, Any]]] = {}
@@ -1635,9 +1968,11 @@ def check_crashes() -> None:
         by_key.setdefault(key, []).append(c)
     if sum(bool(c.get("backfilled")) for c in crashes) > 1:
         raise CheckFailed("crashes: more than one record is backfilled")
+    if which is SECOND and any(c.get("backfilled") for c in crashes):
+        raise CheckFailed(f"crashes: {which.crashes} has a backfilled record")
 
     rows_by_key: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for r in read_judge_log():
+    for r in read_judge_log(which):
         rows_by_key.setdefault((r["run"], r["batch"]), []).append(r)
     for key, records in sorted(by_key.items()):
         at = f"crashes: {key[0]} {key[1]}"
@@ -1653,7 +1988,7 @@ def check_crashes() -> None:
         if len(records) == 1 and "crashed" in row:
             raise CheckFailed(f"{at} crashed once but has a crashed row")
         if len(records) == 2:
-            expected = crashed_row(key[0], key[1], wanted[key], frozen_sha)
+            expected = crashed_row(key[0], key[1], wanted[key], frozen_sha, which)
             expected["scored_at"] = row.get("scored_at")
             if row != expected:
                 raise CheckFailed(f"{at} crashed twice but its row is not the crashed row of Format")
@@ -1661,10 +1996,10 @@ def check_crashes() -> None:
         if any("crashed" in r for r in rows) and len(by_key.get(key, [])) != 2:
             raise CheckFailed(f"crashes: {key[0]} {key[1]} has a crashed row without two crash records")
 
-    for c in _log(CRASHES):
+    for c in _log(which.crashes):
         touched = _git("show", "--name-only", "--format=", c).stdout.split()
-        if JUDGE_LOG not in touched:
-            raise CheckFailed(f"crashes: commit {c[:12]} touches {CRASHES} but not {JUDGE_LOG}")
+        if which.judge_log not in touched:
+            raise CheckFailed(f"crashes: commit {c[:12]} touches {which.crashes} but not {which.judge_log}")
 
 
 # --- agreement ------------------------------------------------------------------------------------
@@ -1871,13 +2206,15 @@ def crash_caveat(jc: dict[str, Any]) -> str:
     )
 
 
-def agreement_inputs() -> tuple[list[dict[str, Any]], dict[str, bool], dict[str, bool],
-                                dict[str, tuple[bool, bool]], list[dict[str, Any]], list[dict[str, Any]]]:
-    """(rows, labeller a, labeller b, judged, judge log, crash records), refusing anything `agree` must not read."""
-    frozen_sha = frozen()["judge_sha"]
-    log = read_judge_log()
-    crashes = read_crashes()
-    for name, items in ((JUDGE_LOG, log), (CRASHES, crashes)):
+def agreement_inputs(which: Freeze = FIRST) -> tuple[list[dict[str, Any]], dict[str, bool], dict[str, bool],
+                                                     dict[str, tuple[bool, bool]], list[dict[str, Any]],
+                                                     list[dict[str, Any]]]:
+    """(rows, labeller a, labeller b, judged, judge log, crash records) for `which`, refusing anything
+    `agree` must not read."""
+    frozen_sha = frozen(which)["judge_sha"]
+    log = read_judge_log(which)
+    crashes = read_crashes(which)
+    for name, items in ((which.judge_log, log), (which.crashes, crashes)):
         for row in items:
             if row.get("judge_sha") != frozen_sha:
                 raise Refused(f"{name} has a call by judge sha {row.get('judge_sha')}, not the frozen {frozen_sha}")
@@ -1891,11 +2228,11 @@ def agreement_inputs() -> tuple[list[dict[str, Any]], dict[str, bool], dict[str,
     for call in log:
         for v in call["verdicts"]:
             if v["pair_id"] in judged:
-                raise Refused(f"{JUDGE_LOG} judges {v['pair_id']} twice")
+                raise Refused(f"{which.judge_log} judges {v['pair_id']} twice")
             judged[v["pair_id"]] = (bool(v["passed"]), bool(v["judge_error"]))
     missing = [r["pair_id"] for r in rows if r["pair_id"] not in judged]
     if missing:
-        raise Refused(f"{JUDGE_LOG} has no verdict for {len(missing)} pairs ({missing[0]} first); run score")
+        raise Refused(f"{which.judge_log} has no verdict for {len(missing)} pairs ({missing[0]} first); run score")
 
     pair_of = {r["blind_id"]: r["pair_id"] for r in rows}
     labels: dict[str, dict[str, bool]] = {x: {} for x in LABELLERS}
@@ -1905,20 +2242,23 @@ def agreement_inputs() -> tuple[list[dict[str, Any]], dict[str, bool], dict[str,
     return rows, labels["a"], labels["b"], judged, log, crashes
 
 
-def agree() -> dict[str, Any]:
-    """Write heldout-agreement.json from the committed set, the effective labels and both judge logs."""
+def agree(which: Freeze = FIRST) -> dict[str, Any]:
+    """Write `which`'s agreement file from the committed set, the effective labels and its judge logs."""
+    if which is FIRST:
+        first_closed("agree with --freeze 2")
     sha_gate()
-    result = agreement_result(freeze_gate())
-    path(AGREEMENT).write_text(json.dumps(result, indent=2) + "\n")
+    result = agreement_result(second_gate() if which is SECOND else freeze_gate(), which)
+    path(which.agreement).write_text(json.dumps(result, indent=2) + "\n")
     return {"pairs": result["set"]["pairs"], "judge_vs_consensus": result["judge_vs"]["consensus"]["agreement"],
             "class_floor_met": result["consensus"]["class_floor_met"],
             "agreement_low": result["labellers"]["agreement_low"], "cost": result["cost"]}
 
 
-def agreement_result(record: dict[str, Any]) -> dict[str, Any]:
-    """The whole of heldout-agreement.json for the freeze `record`, computed from the committed files."""
+def agreement_result(record: dict[str, Any], which: Freeze = FIRST, current_sha: str | None = None) -> dict[str, Any]:
+    """The whole of `which`'s agreement file for the freeze `record`, computed from the committed files.
+    `current_sha` stands in for `judge_sha()` in `judge.current_sha_matches`."""
     frozen_sha = record["judge_sha"]
-    rows, a, b, judged, log, crashes = agreement_inputs()
+    rows, a, b, judged, log, crashes = agreement_inputs(which)
     figures = agreement_figures(rows, a, b, judged)
     figures["judge_crashes"] = crash_figures(rows, a, b, judged, log, crashes)
 
@@ -1940,10 +2280,10 @@ def agreement_result(record: dict[str, Any]) -> dict[str, Any]:
         "schema": 1,
         "computed_at": utc_now(),
         "judge": {"sha": frozen_sha, "model": record["judge_model"], "frozen_at": record["frozen_at"],
-                  "current_sha_matches": judge_sha() == frozen_sha},
+                  "current_sha_matches": (current_sha or judge_sha()) == frozen_sha},
         "set": {
             "path": SET, "sha256": sha256_bytes(data), "pairs": len(rows),
-            "freeze_commit": resolve(FREEZE), "build_commit": resolve(SHA),
+            "freeze_commit": resolve(which.freeze), "build_commit": resolve(SHA),
             "by_origin": _counts(rows, "origin"),
             "by_construct_class": _counts(rows, "construct_class"),
             "by_criterion": _counts(rows, "criterion"),
@@ -1980,27 +2320,110 @@ def agreement_result(record: dict[str, Any]) -> dict[str, Any]:
         },
         "caveats": caveats(figures, frozen_sha, models[0]),
     }
+    if which is SECOND:
+        result["cost"]["spent_by_this_scoring_usd"] = result["cost"]["judge_usd"]
+        result["rescore"] = rescore_block(rows, a, b, judged, log)
+        result["caveats"] += rescore_caveats(result["rescore"], frozen_sha)
     return result
 
 
+def _row_of(log: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    return {v["pair_id"]: row for row in log for v in row["verdicts"]}
+
+
+def decoded(row: dict[str, Any]) -> bool:
+    """Whether a second-log row's reply sent at least one `verdicts` string the parse fix decoded."""
+    return any(verdicts_shape(x) == "string" for x in row.get("tool_input") or [])
+
+
+def rescore_block(rows: list[dict[str, Any]], a: dict[str, bool], b: dict[str, bool],
+                  judged: dict[str, tuple[bool, bool]], log: list[dict[str, Any]]) -> dict[str, Any]:
+    """The second agreement's `rescore` block: the first figure beside it, and every pair whose
+    verdict differs between the two judge logs. Every call of the second scoring was a new sample,
+    so each difference is attributed to resampling; `read_via_parse_fix` says only how the new reply
+    was read."""
+    first = json.loads(path(AGREEMENT).read_text())
+    first_judged = {v["pair_id"]: (bool(v["passed"]), bool(v["judge_error"]))
+                    for row in read_judge_log(FIRST) for v in row["verdicts"]}
+    row_of = _row_of(log)
+    changed = []
+    for r in sorted(rows, key=lambda r: r["pair_id"]):
+        i = r["pair_id"]
+        if first_judged.get(i) == judged[i]:
+            continue
+        before = first_judged.get(i, (False, True))
+        changed.append({
+            "pair_id": i, "criterion": r["criterion"],
+            "first": {"passed": before[0], "judge_error": before[1]},
+            "second": {"passed": judged[i][0], "judge_error": judged[i][1]},
+            "consensus": consensus(a[i], b[i]),
+            "attribution": "resampling",
+            "read_via_parse_fix": decoded(row_of[i]),
+        })
+    strings = [row for row in log if decoded(row)]
+    c = first["judge_vs"]["consensus"]
+    return {
+        "first": {"agreement": AGREEMENT, "judge_sha": frozen(FIRST)["judge_sha"],
+                  "judge_vs_consensus": {k: c[k] for k in ("agreement", "sensitivity", "specificity")}},
+        "same_set": {"sha256": path(SHA).read_text().split()[0], "pairs": len(rows)},
+        "pairs_changed": changed,
+        "attributed": {"resampling": len(changed)},
+        "read_via_parse_fix_pairs": [x["pair_id"] for x in changed if x["read_via_parse_fix"]],
+        "calls": len(log),
+        "decoded_string_calls": len(strings),
+        "decoded_string_pairs": sorted(v["pair_id"] for row in strings for v in row["verdicts"]),
+    }
+
+
+def rescore_caveats(block: dict[str, Any], frozen_sha: str) -> list[str]:
+    """The second agreement's own caveats: the same set seen twice, what changed, what was decoded."""
+    k, flagged = len(block["pairs_changed"]), block["read_via_parse_fix_pairs"]
+    out = [f"re-scored once on the same {block['same_set']['pairs']} held-out pairs after a parse fix, judge sha "
+           f"{frozen_sha[:12]}: the set and its labels were seen before this scoring, so this is the same set "
+           f"seen twice, weaker than a fresh set"]
+    if k == 0:
+        out.append("0 pairs differ from the first scoring")
+    else:
+        ids = ", ".join(x["pair_id"] for x in block["pairs_changed"])
+        out.append(f"{k} pair(s) differ from the first scoring ({ids}); every call in this scoring was a new "
+                   f"sample, so each difference is attributed to resampling; {len(flagged)} of them "
+                   f"({', '.join(flagged) or 'none'}) were read only because of the parse fix, their new reply "
+                   f"having sent verdicts as a string that decoded, which the judge before the fix would have "
+                   f"crashed on")
+    d, calls = block["decoded_string_calls"], block["calls"]
+    if d == 0:
+        out.append(f"the parse fix decoded 0 of {calls} calls, so it touched no verdict")
+    else:
+        out.append(f"the parse fix decoded {d} of {calls} calls (pairs {', '.join(block['decoded_string_pairs'])})")
+    return out
+
+
 def report() -> tuple[str, str | None]:
-    """(summary for stdout, warning for stderr or None). Never refuses: a moved judge only warns."""
+    """(summary for stdout, warning for stderr or None). Never refuses: a moved judge only warns.
+    With a second freeze, both summaries, the first one first, and the warning is against the latest."""
     if not path(FREEZE).exists():
         return f"not frozen: {FREEZE} does not exist", None
-    record = frozen()
+    freezes = [FIRST] + ([SECOND] if path(FREEZE_2).exists() else [])
+    latest = frozen(freezes[-1])
     current = judge_sha()
     warning = None
-    if current != record["judge_sha"]:
+    if current != latest["judge_sha"]:
         warning = (
-            f"WARNING: judge sha {current} differs from frozen {record['judge_sha']}; the "
-            f"held-out figure applies to {record['judge_sha']} only"
+            f"WARNING: judge sha {current} differs from frozen {latest['judge_sha']}; the "
+            f"held-out figure applies to {latest['judge_sha']} only"
         )
-    lines = [f"judge sha {record['judge_sha']} ({record['judge_model']}), frozen {record['frozen_at']}"]
-    agreement = path(AGREEMENT)
-    if agreement.exists():
-        lines.append(summary_lines(json.loads(agreement.read_text())))
-    else:
-        lines.append(f"no agreement yet: {AGREEMENT} does not exist")
+    lines = []
+    for which in freezes:
+        record = frozen(which)
+        if len(freezes) > 1:
+            label = "(as measured)" if which is FIRST else "(re-scored once on the same set after a parse fix)"
+            lines.append(f"{'first' if which is FIRST else 'second'} freeze {record['judge_sha'][:12]} {label}")
+        lines.append(f"judge sha {record['judge_sha']} ({record['judge_model']}), frozen {record['frozen_at']}")
+        agreement = path(which.agreement)
+        if agreement.exists():
+            lines.append(summary_lines(json.loads(agreement.read_text())))
+        else:
+            lines.append(f"no agreement yet: {which.agreement} does not exist")
     return "\n".join(lines), warning
 
 
@@ -2059,16 +2482,33 @@ def _when(stamp: str) -> datetime:
     return datetime.strptime(stamp, TS_FORMAT).replace(tzinfo=timezone.utc)
 
 
+def _commit(spec: str) -> str | None:
+    done = _git("rev-parse", "-q", "--verify", f"{spec}^{{commit}}", check=False)
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def check_anchors() -> None:
+    """The judge-heldout branch's fixed commits have the shape the first-freeze ranges rely on:
+    the merge's second parent is the tip, the tip forked from `FIRST_BASE`, and HEAD has the merge."""
+    for name, value in (("FIRST_BASE", FIRST_BASE), ("FIRST_TIP", FIRST_TIP), ("FIRST_MERGE", FIRST_MERGE)):
+        if _commit(value) != value:
+            raise CheckFailed(f"base: {name} {value[:12]} is not a commit of this repository")
+    if _commit(f"{FIRST_MERGE}^2") != FIRST_TIP:
+        raise CheckFailed(f"base: the second parent of FIRST_MERGE {FIRST_MERGE[:12]} is not FIRST_TIP {FIRST_TIP[:12]}")
+    fork = _git("merge-base", f"{FIRST_MERGE}^1", FIRST_TIP, check=False).stdout.strip()
+    if fork != FIRST_BASE:
+        raise CheckFailed(f"base: FIRST_TIP {FIRST_TIP[:12]} forked from {fork[:12] or 'nothing'}, not FIRST_BASE "
+                          f"{FIRST_BASE[:12]}")
+    if not _ancestor(FIRST_MERGE, "HEAD"):
+        raise CheckFailed(f"base: FIRST_MERGE {FIRST_MERGE[:12]} is not an ancestor of HEAD")
+
+
 def base_commit() -> str:
-    """`git merge-base main HEAD`, verified, and holding the predecessor's in-sample result."""
-    done = _git("merge-base", "main", "HEAD", check=False)
-    base = done.stdout.strip()
-    if done.returncode != 0 or not base or \
-            _git("rev-parse", "-q", "--verify", f"{base}^{{commit}}", check=False).returncode != 0:
-        raise CheckFailed("base: git merge-base main HEAD does not resolve to a commit")
-    if _git("cat-file", "-e", f"{base}:{IN_SAMPLE}", check=False).returncode != 0:
-        raise CheckFailed(f"base: {base[:12]} has no {IN_SAMPLE}, so local main lacks model-and-validation")
-    return base
+    """`FIRST_BASE`, its anchors checked, holding the predecessor's in-sample result."""
+    check_anchors()
+    if _git("cat-file", "-e", f"{FIRST_BASE}:{IN_SAMPLE}", check=False).returncode != 0:
+        raise CheckFailed(f"base: {FIRST_BASE[:12]} has no {IN_SAMPLE}, so its main lacks model-and-validation")
+    return FIRST_BASE
 
 
 def check_commits() -> tuple[str, str, str]:
@@ -2078,6 +2518,9 @@ def check_commits() -> tuple[str, str, str]:
         freeze_c, build_c = resolve(FREEZE), resolve(SHA)
     except CheckFailed as exc:
         raise CheckFailed(f"commits: {exc}") from exc
+    if freeze_c != FIRST_FREEZE_COMMIT:
+        raise CheckFailed(f"commits: the commit adding {FREEZE} is {freeze_c[:12]}, not FIRST_FREEZE_COMMIT "
+                          f"{FIRST_FREEZE_COMMIT[:12]}")
     recorded = _read_json(BUILD, "commits").get("freeze_commit")
     if recorded != freeze_c:
         raise CheckFailed(f"commits: {BUILD} freeze_commit {recorded} is not the commit adding {FREEZE} ({freeze_c})")
@@ -2087,14 +2530,39 @@ def check_commits() -> tuple[str, str, str]:
     return base, freeze_c, build_c
 
 
-def check_judge_unchanged(freeze_c: str) -> None:
-    """AC-3: no judge file changed since the freeze, and the sha at HEAD is the frozen one."""
-    if _git("diff", "--quiet", f"{freeze_c}..HEAD", "--", "rubric/judge.py", "eval/provider.py",
+def fix_parent() -> str:
+    """`<fix^>`: the parent of the parse-fix commit, or HEAD while no commit after the first freeze
+    touches rubric/judge.py. The first judge is checked up to here."""
+    done = _git("rev-list", f"{FIRST_FREEZE_COMMIT}..HEAD", "--", JUDGE_PY, check=False)
+    if done.returncode != 0:
+        raise CheckFailed(f"judge: FIRST_FREEZE_COMMIT {FIRST_FREEZE_COMMIT[:12]} is not a commit of this repository")
+    if not done.stdout.split():
+        return head()
+    try:
+        fix = fix_commit()
+    except CheckFailed as exc:
+        raise CheckFailed(f"judge: {str(exc).removeprefix('parse fix: ')}") from exc
+    return _git("rev-parse", f"{fix}^").stdout.strip()
+
+
+def check_judge_unchanged() -> str:
+    """Step 2: no judge file changed from the first freeze commit to `<fix^>`, the first sha holds at
+    both from committed bytes, and, with no second freeze, at HEAD too. Returns `<fix^>`."""
+    parent = fix_parent()
+    if _git("diff", "--quiet", FIRST_FREEZE_COMMIT, parent, "--", JUDGE_PY, "eval/provider.py",
             check=False).returncode != 0:
-        raise CheckFailed("judge: rubric/judge.py or eval/provider.py changed after the freeze commit")
-    current, recorded = judge_sha(), frozen()["judge_sha"]
-    if current != recorded:
-        raise CheckFailed(f"judge: judge sha {current} differs from frozen {recorded}")
+        raise CheckFailed(f"judge: rubric/judge.py or eval/provider.py changed between the first freeze commit "
+                          f"{FIRST_FREEZE_COMMIT[:12]} and {parent[:12]}")
+    record = frozen(FIRST)
+    for commit in (FIRST_FREEZE_COMMIT, parent):
+        at = judge_sha_at(commit, record)
+        if at != record["judge_sha"]:
+            raise CheckFailed(f"judge: judge sha {at} at {commit[:12]} differs from frozen {record['judge_sha']}")
+    if not path(FREEZE_2).exists():
+        current = judge_sha()
+        if current != record["judge_sha"]:
+            raise CheckFailed(f"judge: judge sha {current} differs from frozen {record['judge_sha']}")
+    return parent
 
 
 def check_ancestry(freeze_c: str, build_c: str) -> None:
@@ -2171,23 +2639,24 @@ def check_no_change(build_c: str) -> None:
     check_kit_sha()
 
 
-def check_scored_after_labels() -> None:
+def check_scored_after_labels(which: Freeze = FIRST) -> None:
     finished = [r.get("finished_at") for r in effective_attempts().values()]
     if not finished or not all(finished):
         raise CheckFailed("scored: an effective audit has no finished_at")
     last = max(_when(f) for f in finished)
-    for row in read_judge_log():
+    for row in read_judge_log(which):
         if _when(row["scored_at"]) <= last:
             raise CheckFailed(f"scored: {row['run']} {row['batch']} scored at {row['scored_at']}, not after "
                               f"the last effective audit finished ({last.strftime(TS_FORMAT)})")
 
 
-def check_runs(base: str) -> None:
-    """AC-10: under runs/, additions only, and only inside the held-out source run directories."""
-    other = _names("diff", "--name-only", "--diff-filter=a", f"{base}..HEAD", "--", "runs/")
+def check_first_runs() -> None:
+    """AC-10 over the judge-heldout branch: under runs/, additions only, and only inside the held-out
+    source run directories; and since `FIRST_BASE`, no existing file under runs/ changed."""
+    other = _names("diff", "--name-only", "--diff-filter=a", f"{FIRST_BASE}..HEAD", "--", "runs/")
     if other:
-        raise CheckFailed(f"runs: {other[0]} existed before this branch and was changed or removed")
-    added = _names("diff", "--name-only", "--diff-filter=A", f"{base}..HEAD", "--", "runs/")
+        raise CheckFailed(f"runs: {other[0]} existed before the judge-heldout branch and was changed or removed")
+    added = _names("diff", "--name-only", "--diff-filter=A", f"{FIRST_BASE}..{FIRST_TIP}", "--", "runs/")
     if not added:
         raise CheckFailed("runs: nothing was added under runs/")
     for p in added:
@@ -2195,11 +2664,27 @@ def check_runs(base: str) -> None:
             raise CheckFailed(f"runs: {p} is outside the held-out source run directories")
 
 
-def check_paths(base: str) -> None:
-    """AC-28: the branch changes only the allowed paths."""
-    for p in _names("diff", "--name-only", f"{base}..HEAD"):
+def check_first_paths() -> None:
+    """AC-28: the judge-heldout branch changed only the allowed paths."""
+    for p in _names("diff", "--name-only", f"{FIRST_BASE}..{FIRST_TIP}"):
         if not any(rx.fullmatch(p) for rx in ALLOWED_PATHS):
             raise CheckFailed(f"paths: {p} is outside the allowed path list")
+
+
+def first_artifacts() -> list[str]:
+    """What stays byte-identical to `FIRST_MERGE` at every later commit (Constraints, Additive history)."""
+    sources = [source_rel(v, s) for s in HELDOUT_SEEDS for v in ("baseline", "regression")]
+    return [FREEZE, JUDGE_LOG, CRASHES, AGREEMENT, SET, SHA, BUILD, DRYRUN,
+            f"{COPIES}/", f"{BLIND}/", f"{LABELS}/", *sources]
+
+
+def check_first_artifacts() -> None:
+    """No commit after the merge that published the first figure touches a first-freeze record."""
+    later = _git("log", "--reverse", "--format=%H", f"{FIRST_MERGE}..HEAD", "--", *first_artifacts()).stdout.split()
+    if later:
+        touched = _names("show", "--name-only", "--format=", later[0], "--", *first_artifacts())
+        raise CheckFailed(f"no-change: commit {later[0][:12]}, after FIRST_MERGE {FIRST_MERGE[:12]}, changes "
+                          f"{touched[0] if touched else 'a first-freeze record'}")
 
 
 def check_home() -> None:
@@ -2251,16 +2736,27 @@ def _cell(m: dict[str, Any]) -> str:
     return f"{m['k']}/{m['n']} ({rate}, {_interval(m)})"
 
 
-def heldout_row(result: dict[str, Any]) -> str:
-    """The out-of-sample row of the README's and rubric.md's validation tables, from the JSON."""
+# The status cell of the second out-of-sample row, filled from its agreement file.
+SECOND_STATUS = ("out-of-sample: re-scored once on the same {pairs} held-out pairs after a parse fix, n={n} "
+                 "against labeller consensus, judge sha {sha12}")
+
+
+def heldout_row(result: dict[str, Any], status: str | None = None) -> str:
+    """An out-of-sample row of the README's and rubric.md's validation tables, from an agreement
+    file. With no `status`, the first freeze's row, byte for byte; else `status` filled in."""
     c = result["judge_vs"]["consensus"]
     a, sens, spec = c["agreement"], c["sensitivity"], c["specificity"]
     rate = "n/a" if a["rate"] is None else _pct(a["rate"])
+    sha12 = result["judge"]["sha"][:12]
+    if status is None:
+        cell = f"out-of-sample: n={c['n']} held-out pairs against labeller consensus, judge sha {sha12}"
+    else:
+        cell = status.format(pairs=result["set"]["pairs"], n=c["n"], sha12=sha12)
     return (
         f"| Sonnet 5.5 | {rate} ({a['k']}/{a['n']}; {_interval(a)}) "
         f"| {sens['k']}/{sens['n']} fails caught ({_interval(sens)}) "
         f"| {spec['k']}/{spec['n']} passes left alone ({_interval(spec)}) "
-        f"| out-of-sample: n={c['n']} held-out pairs against labeller consensus, judge sha {result['judge']['sha'][:12]} |"
+        f"| {cell} |"
     )
 
 
@@ -2331,16 +2827,20 @@ def _costs(result: dict[str, Any]) -> list[tuple[str, float]]:
             ("labellers (estimate)", c["labellers"]["estimated_usd_lower_bound"])]
 
 
-def _check_conditionals(result: dict[str, Any], whole: str, scope: str, rel: str, check: str) -> None:
-    """Each conditional sentence is in `scope` when the JSON calls for it, and nowhere in `whole` otherwise."""
+def _check_conditionals(result: dict[str, Any], whole: str, scope: str, rel: str, check: str,
+                        crashes: bool = True) -> None:
+    """Each conditional sentence is in `scope` when the JSON calls for it, and nowhere in `whole` otherwise.
+    Without `crashes`, the crash caveat is left to the ordered check of both agreement files."""
     floor = result["consensus"]["class_floor_met"]
     crashed = bool(result.get("judge_crashes", {}).get("crashed"))
     caveat = next((c for c in result["caveats"] if c.startswith(CRASH_CAVEAT)), None)
     if crashed and caveat is None:
         raise CheckFailed(f"{check}: {AGREEMENT} records crashes but has no {CRASH_CAVEAT!r} caveat")
-    for sentence, wanted in ((FLOOR_NOT_MET, not (floor["pass"] and floor["fail"])),
-                             (AGREEMENT_LOW, bool(result["labellers"]["agreement_low"])),
-                             (caveat if crashed else CRASH_CAVEAT, crashed)):
+    sentences = [(FLOOR_NOT_MET, not (floor["pass"] and floor["fail"])),
+                 (AGREEMENT_LOW, bool(result["labellers"]["agreement_low"]))]
+    if crashes:
+        sentences.append((caveat if crashed else CRASH_CAVEAT, crashed))
+    for sentence, wanted in sentences:
         if wanted and sentence not in scope:
             raise CheckFailed(f"{check}: {rel} lacks {sentence!r}, which {AGREEMENT} calls for")
         if not wanted and sentence in whole:
@@ -2348,7 +2848,8 @@ def _check_conditionals(result: dict[str, Any], whole: str, scope: str, rel: str
 
 
 def check_readme() -> None:
-    """AC-24 over README.md and rubric/rubric.md. Returns None; raises CheckFailed on the first violation."""
+    """AC-24 over README.md and rubric/rubric.md. Returns None; raises CheckFailed on the first violation.
+    Once the second freeze exists, the four-row rule of `check_readme_second()` replaces the three-row one."""
     result = _read_json(AGREEMENT, "readme")
     readme = _read_text(README, "readme")
     section = _section(readme, VALIDATION_HEADING)
@@ -2357,9 +2858,13 @@ def check_readme() -> None:
     for phrase in README_PHRASES:
         if phrase not in section:
             raise CheckFailed(f"readme: the judge-validation section lacks {phrase!r}")
-    _check_conditionals(result, readme, section, README, "readme")
+    second = path(FREEZE_2).exists()
+    _check_conditionals(result, readme, section, README, "readme", crashes=not second)
     if FUTURE_HEADING in readme.splitlines():
         raise CheckFailed(f"readme: {README} still has {FUTURE_HEADING!r}")
+    if second:
+        check_readme_second(result, readme, section)
+        return
 
     row = heldout_row(result)
     rows = _table_rows(section)
@@ -2380,13 +2885,180 @@ def check_readme() -> None:
             raise CheckFailed(f"readme: the cost section lacks the {name} cost {'%.2f' % usd}")
 
 
+PRE_FIX_NOTE = "The in-sample rows and the first out-of-sample row ran on `rubric/judge.py` before the parse fix."
+FOURTH_ROW = "The fourth row is the same 32 pairs, re-scored once"
+README_EVIDENCE_LINK = "(docs/evidence/step-6-judge-heldout.md)"
+RUBRIC_POINTER = "The fourth row is the same 32 pairs, re-scored once after a parse fix; see"
+RUBRIC_POINTER_LINK = "(../docs/evidence/step-6-judge-heldout.md)"
+README_STALE_END = "judge cannot read, so the call's one pair counts as a judge error."
+README_QUALIFIER = "(The judge as frozen at {first12}; see the fourth row.)"
+RESCORE_COST_ROW = "| held-out judge, re-score (judge sha {new12})"
+
+
+def _flat(text: str) -> str:
+    """`text` with every run of whitespace one space, so a sentence wrapped over lines still matches."""
+    return " ".join(text.split())
+
+
+def _paragraph(lines: list[str], i: int) -> tuple[int, int]:
+    """(first, last) line index of the paragraph holding line `i`: the run of non-blank lines around it."""
+    first, last = i, i
+    while first > 0 and lines[first - 1].strip():
+        first -= 1
+    while last + 1 < len(lines) and lines[last + 1].strip():
+        last += 1
+    return first, last
+
+
+def _own_paragraph(lines: list[str], i: int) -> bool:
+    return _paragraph(lines, i) == (i, i)
+
+
+def _kept_lines(rel: str, base: str, now: str, check: str) -> None:
+    """Every line of `rel` at `base` is still there, unchanged and in order: the branch only adds lines."""
+    then = _committed_text(base, rel, check).splitlines()
+    lines, j = now.splitlines(), 0
+    for n, line in enumerate(then, start=1):
+        while j < len(lines) and lines[j] != line:
+            j += 1
+        if j == len(lines):
+            raise CheckFailed(f"{check}: {rel} line {n} at {base[:12]} is edited or gone: {line!r}")
+        j += 1
+
+
+def _qualified(rel: str, now: str, block: list[str], qualifier: str, check: str) -> None:
+    """The lines `block` stand unchanged and consecutive in `now`, and the next line is `qualifier`."""
+    lines = now.splitlines()
+    for i in range(len(lines) - len(block) + 1):
+        if lines[i:i + len(block)] == block:
+            if i + len(block) < len(lines) and lines[i + len(block)] == qualifier:
+                return
+            raise CheckFailed(f"{check}: {rel} has the passage ending {block[-1]!r} without {qualifier!r} "
+                              f"as the next line")
+    raise CheckFailed(f"{check}: {rel} no longer has the passage ending {block[-1]!r} unchanged")
+
+
+def _first_paragraph(rel: str, test, check: str, through: bool = False) -> list[str]:
+    """The paragraph of `rel` at FIRST_MERGE holding the first line `test` accepts; with `through`,
+    only up to that line."""
+    then = _committed_text(FIRST_MERGE, rel, check).splitlines()
+    i = next((n for n, line in enumerate(then) if test(line)), None)
+    if i is None:
+        raise CheckFailed(f"{check}: {rel} at FIRST_MERGE {FIRST_MERGE[:12]} has no paragraph to qualify")
+    first, last = _paragraph(then, i)
+    return then[first:(i if through else last) + 1]
+
+
+def _usd_in(usd: str, line: str) -> bool:
+    """Whether `line` holds the amount `$<usd>` as a whole figure."""
+    return re.search(rf"\${re.escape(usd)}(?![0-9])", line) is not None
+
+
+def _rows_above(lines: list[str], i: int) -> list[str]:
+    """The table lines above line `i`, from the table's header down."""
+    first = i
+    while first > 0 and lines[first - 1].startswith("|"):
+        first -= 1
+    return lines[first:i]
+
+
+def _crash_lines(results: list[dict[str, Any]]) -> list[str]:
+    """The `judge crashed on` caveats the agreement files call for, one per file, in file order."""
+    out = []
+    for r in results:
+        if r.get("judge_crashes", {}).get("crashed"):
+            out.append(next(c for c in r["caveats"] if c.startswith(CRASH_CAVEAT)))
+    return out
+
+
+def check_readme_second(result: dict[str, Any], readme: str, section: str) -> None:
+    """The README and rubric.md once the second figure exists: four rows, the first three as merged
+    with the first figure; the fourth-row paragraph with the second agreement's caveats; one crash
+    line per agreement file that calls for one; the re-score cost row; the pre-fix note; the dated
+    qualifier; and in rubric.md the two out-of-sample rows together, the pointer and the note."""
+    record = frozen(SECOND)
+    second = _read_json(AGREEMENT_2, "readme")
+    new12, first12 = second["judge"]["sha"][:12], result["judge"]["sha"][:12]
+    row3, row4 = heldout_row(result), heldout_row(second, SECOND_STATUS)
+    lines = readme.splitlines()
+
+    rows = _table_rows(section)
+    if len(rows) != 4:
+        raise CheckFailed(f"readme: the validation table has {len(rows)} rows, not 4")
+    then = _table_rows(_section(_committed_text(FIRST_MERGE, README, "readme"), VALIDATION_HEADING) or "")
+    if rows[:3] != then[:3] or len(then) != 3:
+        raise CheckFailed(f"readme: the validation table's first three rows are not as merged in FIRST_MERGE "
+                          f"{FIRST_MERGE[:12]}")
+    if rows[2] != row3:
+        raise CheckFailed(f"readme: the third validation table row does not equal {AGREEMENT}: {row3}")
+    if rows[3] != row4:
+        raise CheckFailed(f"readme: the fourth validation table row does not equal {AGREEMENT_2}: {row4}")
+
+    starts = [i for i, line in enumerate(lines) if line.startswith(FOURTH_ROW)]
+    if len(starts) != 1:
+        raise CheckFailed(f"readme: {README} has {len(starts)} paragraphs starting {FOURTH_ROW!r}, not 1")
+    first, last = _paragraph(lines, starts[0])
+    paragraph = _flat("\n".join(lines[first:last + 1]))
+    for sentence in rescore_caveats(second["rescore"], second["judge"]["sha"]):
+        if _flat(sentence) not in paragraph:
+            raise CheckFailed(f"readme: the fourth-row paragraph lacks {sentence!r}")
+    if README_EVIDENCE_LINK not in paragraph:
+        raise CheckFailed(f"readme: the fourth-row paragraph lacks the link {README_EVIDENCE_LINK}")
+
+    wanted = _crash_lines([result, second])
+    found = [line for line in lines if line.startswith(CRASH_CAVEAT)]
+    if found != wanted:
+        raise CheckFailed(f"readme: the {CRASH_CAVEAT!r} lines are {len(found)}, not the {len(wanted)} the "
+                          f"agreement files call for, in order and verbatim")
+
+    cost = _section(readme, COST_HEADING) or ""
+    usd = "%.2f" % second["cost"]["judge_usd"]
+    prefix = RESCORE_COST_ROW.format(new12=new12)
+    if not any(line.startswith(prefix) and _usd_in(usd, line) for line in cost.splitlines()):
+        raise CheckFailed(f"readme: the cost section has no row starting {prefix!r} with ${usd}")
+
+    notes = [i for i, line in enumerate(lines) if line == PRE_FIX_NOTE]
+    if len(notes) != 1:
+        raise CheckFailed(f"readme: {README} has the pre-fix note {len(notes)} times, not once")
+    after = max([lines.index(rows[3])] + [i for i, line in enumerate(lines) if line.startswith(CRASH_CAVEAT)])
+    if notes[0] < after or not _own_paragraph(lines, notes[0]):
+        raise CheckFailed(f"readme: the pre-fix note is not its own paragraph below the table and its "
+                          f"{CRASH_CAVEAT!r} lines")
+
+    block = _first_paragraph(README, lambda line: line.endswith(README_STALE_END), "readme", through=True)
+    _qualified(README, readme, block, README_QUALIFIER.format(first12=first12), "readme")
+    _kept_lines(README, record["branch_base"], readme, "readme")
+
+    rubric = _read_text(RUBRIC_MD, "readme")
+    r_lines = rubric.splitlines()
+    pairs = [i for i in range(len(r_lines) - 1) if r_lines[i] == row3 and r_lines[i + 1] == row4]
+    if len(pairs) != 1:
+        raise CheckFailed(f"readme: {RUBRIC_MD} does not have the two out-of-sample rows as consecutive lines")
+    then = _committed_text(FIRST_MERGE, RUBRIC_MD, "readme").splitlines()
+    if row3 not in then or _rows_above(r_lines, pairs[0]) != _rows_above(then, then.index(row3)):
+        raise CheckFailed(f"readme: {RUBRIC_MD} has changed above its out-of-sample rows since FIRST_MERGE "
+                          f"{FIRST_MERGE[:12]}")
+    pointers = [line for line in r_lines if line.startswith(RUBRIC_POINTER)]
+    if len(pointers) != 1:
+        raise CheckFailed(f"readme: {RUBRIC_MD} has {len(pointers)} lines starting {RUBRIC_POINTER!r}, not 1")
+    if RUBRIC_POINTER_LINK not in pointers[0]:
+        raise CheckFailed(f"readme: the {RUBRIC_MD} pointer does not link {RUBRIC_POINTER_LINK}")
+    if not _own_paragraph(r_lines, r_lines.index(pointers[0])):
+        raise CheckFailed(f"readme: the {RUBRIC_MD} pointer is not its own paragraph")
+    if r_lines.count(PRE_FIX_NOTE) != 1:
+        raise CheckFailed(f"readme: {RUBRIC_MD} has the pre-fix note {r_lines.count(PRE_FIX_NOTE)} times, not once")
+    _kept_lines(RUBRIC_MD, record["branch_base"], rubric, "readme")
+
+
 def check_evidence() -> None:
-    """AC-25's checked parts of the evidence file. Returns None; raises CheckFailed on the first violation."""
+    """AC-25's checked parts of the evidence file. Returns None; raises CheckFailed on the first violation.
+    Once the second freeze exists, `check_evidence_second()` runs too."""
     result = _read_json(AGREEMENT, "evidence")
     text = _read_text(EVIDENCE, "evidence")
     if evidence_table(result) not in text:
         raise CheckFailed(f"evidence: {EVIDENCE} has no result table equal to {AGREEMENT}")
-    _check_conditionals(result, text, text, EVIDENCE, "evidence")
+    second = path(FREEZE_2).exists()
+    _check_conditionals(result, text, text, EVIDENCE, "evidence", crashes=not second)
     if MODEL_DECLARED not in text:
         raise CheckFailed(f"evidence: {EVIDENCE} lacks {MODEL_DECLARED!r}")
     if SCORE_NO_CRASH_PATH not in text:
@@ -2394,17 +3066,200 @@ def check_evidence() -> None:
     for name, usd in _costs(result):
         if "%.2f" % usd not in text:
             raise CheckFailed(f"evidence: {EVIDENCE} lacks the {name} cost {'%.2f' % usd}")
+    if second:
+        check_evidence_second(result, text)
 
 
-def check_judge_crashes_json() -> None:
-    """`heldout-agreement.json`'s `judge_crashes` equals its recomputation from the logs and labels."""
-    recorded = _read_json(AGREEMENT, "judge_crashes").get("judge_crashes")
+RESULT_HEADING = "## The result"
+RESCORE_HEADING = "## The re-score under judge sha {new12}"
+DEVIATIONS_HEADING = "## Deviations"
+EVIDENCE_STALE_START = "`git diff <freeze>..HEAD -- rubric/judge.py eval/provider.py` is empty"
+EVIDENCE_QUALIFIER = ("(Through the parent of the parse-fix commit `{fix12}`; since 2026-12-09 the judge-unchanged "
+                      "check runs from `{first7}` to that commit, see Deviations.)")
+SINCE_THE_FIX = ("Since the parse fix (judge sha {new12}), a verdicts string that decodes to a list of objects is "
+                 "read; a string that does not, like h-025's captured reply, still stops a scoring run.")
+REFUSAL_START = "Re-scoring is refused:"
+EXCEPTION_START = "Exception, ruled 2026-12-09:"
+EXCEPTION_PHRASES = ("efe8ab02", "the same set seen twice, weaker than a fresh set",
+                     "does not satisfy the principle of the sentence above")
+DISCLOSURES = (
+    "list replies are read exactly as before",
+    "scripts/score.py and scripts/validate_judge.py stop on a reply whose verdicts is a string",
+    "a narrow, disclosed exception to the judge-heldout non-goal, ruled by gate-keeper efe8ab02 on 2026-12-09",
+    "the parse fix would not have parsed h-025's captured reply, which is not valid JSON, and the first reply "
+    "was never captured",
+)
+CAPTURE_LINE = ("`tool_input` on the second judge log's rows is captured by a profile hook in "
+                "`rubric/validation/heldout.py`; `rubric/judge.py` contains no capture code")
+PROVIDER_ERRORS_LINE = re.compile(r"provider-error invocations in the re-score: [0-9]+")
+DEVIATION_PHRASES = ("FIRST_BASE..FIRST_TIP", "FIRST_FREEZE_COMMIT..fix^", "FIRST_MERGE..HEAD",
+                     "runs: nothing was added under runs/", "well-formed to a malformed string", "current_sha_matches")
+
+
+def rescore_table(first: dict[str, Any], second: dict[str, Any]) -> str:
+    """The evidence doc's side-by-side table of the two scorings, from their agreement files."""
+    lines = ["| scoring | judge sha | calls | crashes | agreement | sensitivity | specificity | USD |",
+             "|---|---|---|---|---|---|---|---|"]
+    for name, r in (("first, as measured", first), ("second, re-scored once", second)):
+        c, jc = r["judge_vs"]["consensus"], r["judge_crashes"]
+        lines.append(f"| {name} | {r['judge']['sha'][:12]} | {jc['calls']} | {jc['crashed']} "
+                     f"| {_cell(c['agreement'])} | {_cell(c['sensitivity'])} | {_cell(c['specificity'])} "
+                     f"| ${'%.2f' % r['cost']['judge_usd']} |")
+    return "\n".join(lines) + "\n"
+
+
+def pairs_changed_table(result: dict[str, Any]) -> str:
+    """The evidence doc's table of the pairs whose verdict differs between the two scorings."""
+    def verdict(v: dict[str, Any]) -> str:
+        return "judge error" if v["judge_error"] else ("pass" if v["passed"] else "fail")
+
+    lines = ["| pair | criterion | first | second | consensus | attribution | read via parse fix |",
+             "|---|---|---|---|---|---|---|"]
+    for x in result["rescore"]["pairs_changed"]:
+        lines.append(f"| {x['pair_id']} | `{x['criterion']}` | {verdict(x['first'])} | {verdict(x['second'])} "
+                     f"| {({True: 'pass', False: 'fail'}).get(x['consensus'], 'tie')} | {x['attribution']} "
+                     f"| {'yes' if x['read_via_parse_fix'] else 'no'} |")
+    return "\n".join(lines) + "\n"
+
+
+def _next_text(lines: list[str], i: int) -> int | None:
+    """The index of the first non-blank line after line `i`, or None."""
+    return next((n for n in range(i + 1, len(lines)) if lines[n].strip()), None)
+
+
+def check_evidence_second(result: dict[str, Any], text: str) -> None:
+    """The evidence doc once the second figure exists: "## The result" as merged, the re-score section
+    right after it, the crash caveats where they belong, the qualified passages, the cost row and the
+    Deviations entries, with every existing line kept."""
+    record = frozen(SECOND)
+    second = _read_json(AGREEMENT_2, "evidence")
+    new12 = second["judge"]["sha"][:12]
+    lines = text.splitlines()
+
+    then = _committed_text(FIRST_MERGE, EVIDENCE, "evidence")
+    result_now = _section(text, RESULT_HEADING)
+    if result_now is None or result_now != _section(then, RESULT_HEADING):
+        raise CheckFailed(f"evidence: {RESULT_HEADING!r} is not byte-identical to FIRST_MERGE {FIRST_MERGE[:12]}")
+    heading = RESCORE_HEADING.format(new12=new12)
+    after = next((line for line in lines[lines.index(RESULT_HEADING) + 1:] if line.startswith("## ")), None)
+    if after != heading:
+        raise CheckFailed(f"evidence: the section after {RESULT_HEADING!r} is {after!r}, not {heading!r}")
+    section = _section(text, heading)
+    flat = _flat(section)
+    for name, part in (("side-by-side table", rescore_table(result, second)),
+                       (f"result table of {AGREEMENT_2}", evidence_table(second)),
+                       ("pairs_changed table", pairs_changed_table(second))):
+        if part not in section + "\n":
+            raise CheckFailed(f"evidence: the re-score section has no {name} equal to the JSON")
+    for sentence in rescore_caveats(second["rescore"], second["judge"]["sha"]):
+        if _flat(sentence) not in flat:
+            raise CheckFailed(f"evidence: the re-score section lacks {sentence!r}")
+
+    wanted = [(h, c) for h, r in ((RESULT_HEADING, result), (heading, second)) for c in _crash_lines([r])]
+    found, current = [], None
+    for line in lines:
+        if line.startswith("## "):
+            current = line
+        elif line.startswith(CRASH_CAVEAT):
+            found.append((current, line))
+    if found != wanted:
+        raise CheckFailed(f"evidence: the {CRASH_CAVEAT!r} lines are not exactly the first agreement's in "
+                          f"{RESULT_HEADING!r} and the second's in the re-score section")
+    for c in read_crashes(SECOND):
+        if c["crashed_at"] not in section or c["where"] not in section or \
+                not all(i in section for i in c["pair_ids"]):
+            raise CheckFailed(f"evidence: the re-score section lacks the second crash record of {c['crashed_at']}")
+
+    figure = record["first_freeze"]["figure"]
+    fix = record["fix_commit"]
+    disclosures = [*DISCLOSURES, f"after {figure} was published in {FIRST_MERGE[:7]}",
+                   f"the re-score was decided after {figure} was published and the labels were known",
+                   fix, result["judge"]["sha"], second["judge"]["sha"], "%.2f" % second["cost"]["judge_usd"]]
+    for d in disclosures:
+        if _flat(d) not in flat:
+            raise CheckFailed(f"evidence: the re-score section's disclosures lack {d!r}")
+    fixed_on = _committed_at(fix).strftime("%Y-%m-%d")
+    if not any(fix in line and fixed_on in line for line in section.splitlines()):
+        raise CheckFailed(f"evidence: the re-score section's disclosures lack the fix commit {fix} with its "
+                          f"committer date {fixed_on}")
+
+    i = next((n for n, line in enumerate(lines) if line.startswith(SCORE_NO_CRASH_PATH)), None)
+    since = SINCE_THE_FIX.format(new12=new12)
+    j = None if i is None else _next_text(lines, i)
+    if j is None or lines[j] != since:
+        raise CheckFailed(f"evidence: {SCORE_NO_CRASH_PATH!r} is not followed by {since!r}")
+
+    block = _first_paragraph(EVIDENCE, lambda line: line.startswith(EVIDENCE_STALE_START), "evidence")
+    _qualified(EVIDENCE, text, block,
+               EVIDENCE_QUALIFIER.format(fix12=fix[:12], first7=FIRST_FREEZE_COMMIT[:7]), "evidence")
+
+    block = _first_paragraph(EVIDENCE, lambda line: line.startswith(REFUSAL_START), "evidence")
+    at = next((n for n in range(len(lines) - len(block) + 1) if lines[n:n + len(block)] == block), None)
+    if at is None:
+        raise CheckFailed(f"evidence: {EVIDENCE} no longer has the paragraph starting {REFUSAL_START!r} unchanged")
+    j = _next_text(lines, at + len(block) - 1)
+    if j is None or not lines[j].startswith(EXCEPTION_START):
+        raise CheckFailed(f"evidence: the paragraph starting {REFUSAL_START!r} is not followed by one starting "
+                          f"{EXCEPTION_START!r}")
+    first, last = _paragraph(lines, j)
+    exception = _flat("\n".join(lines[first:last + 1]))
+    for phrase in EXCEPTION_PHRASES:
+        if phrase not in exception:
+            raise CheckFailed(f"evidence: the {EXCEPTION_START!r} paragraph lacks {phrase!r}")
+
+    cost = _section(text, COST_HEADING) or ""
+    usd = "%.2f" % second["cost"]["judge_usd"]
+    prefix = RESCORE_COST_ROW.format(new12=new12)
+    if not any(line.startswith(prefix) and _usd_in(usd, line) for line in cost.splitlines()):
+        raise CheckFailed(f"evidence: the cost section has no row starting {prefix!r} with ${usd}")
+
+    deviations = _section(text, DEVIATIONS_HEADING)
+    if deviations is None:
+        raise CheckFailed(f"evidence: {EVIDENCE} has no {DEVIATIONS_HEADING!r} section")
+    entries = [line.strip().removeprefix("- ") for line in deviations.splitlines()]
+    for phrase in DEVIATION_PHRASES:
+        if phrase not in _flat(deviations):
+            raise CheckFailed(f"evidence: the Deviations section lacks {phrase!r}")
+    if CAPTURE_LINE not in entries:
+        raise CheckFailed(f"evidence: the Deviations section has no line {CAPTURE_LINE!r}")
+    if not any(PROVIDER_ERRORS_LINE.fullmatch(e) for e in entries):
+        raise CheckFailed("evidence: the Deviations section has no line 'provider-error invocations in the "
+                          "re-score: <e>'")
+    _kept_lines(EVIDENCE, record["branch_base"], text, "evidence")
+
+
+WORDING_SCOPE = r"\d+/32|b0ad73508a41|{new12}|\bfigure|\brow\b|held-out pairs|held-out set|\bthe set\b"
+WORDING_ALLOWED = ("weaker than a fresh set", "needs a new held-out set")
+WORDING_FORBIDDEN = ("corrected", "fixed", "revised", "updated", "replacing", "true figure", "conservative",
+                     "understated", "should have been", "fresh set", "new set", "new held-out set",
+                     "fresh held-out set", "not the parse fix", "not to the parse fix")
+
+
+def wording_scan(diff_text: str, new12: str) -> list[str]:
+    """The added lines of a `git diff -U0` that name a figure, row, sha or set and call it corrected,
+    fixed, new and the like (AC-19). Empty when the wording is clean."""
+    scope = re.compile(WORDING_SCOPE.replace("{new12}", re.escape(new12)), re.I)
+    forbidden = re.compile(r"\b(?:" + "|".join(re.escape(w) for w in WORDING_FORBIDDEN) + r")\b", re.I)
+    allowed = re.compile("|".join(re.escape(w) for w in WORDING_ALLOWED), re.I)
+    hits = []
+    for line in diff_text.splitlines():
+        if not line.startswith("+") or line.startswith("+++"):
+            continue
+        added = line[1:]
+        if scope.search(added) and forbidden.search(allowed.sub(" ", added)):
+            hits.append(added)
+    return hits
+
+
+def check_judge_crashes_json(which: Freeze = FIRST) -> None:
+    """`which`'s agreement file's `judge_crashes` equals its recomputation from the logs and labels."""
+    recorded = _read_json(which.agreement, "judge_crashes").get("judge_crashes")
     try:
-        recomputed = crash_figures(*agreement_inputs())
+        recomputed = crash_figures(*agreement_inputs(which))
     except Refused as exc:
         raise CheckFailed(f"judge_crashes: {exc}") from exc
     if recorded != recomputed:
-        raise CheckFailed(f"judge_crashes: {AGREEMENT} judge_crashes differs from its recomputation from the logs")
+        raise CheckFailed(f"judge_crashes: {which.agreement} judge_crashes differs from its recomputation from the logs")
 
 
 def _first_difference(stored: Any, fresh: Any, at: str) -> str | None:
@@ -2426,31 +3281,262 @@ def _first_difference(stored: Any, fresh: Any, at: str) -> str | None:
     return None if stored == fresh else at
 
 
-def check_figures_json() -> None:
-    """Every stored figure of `heldout-agreement.json` (all but `computed_at`) equals its
-    recomputation from the committed set, labels, judge logs, audits and build record."""
-    stored = _read_json(AGREEMENT, "figures")
+def check_figures_json(which: Freeze = FIRST) -> None:
+    """Every stored figure of `which`'s agreement file (all but `computed_at`) equals its
+    recomputation from the committed set, labels, judge logs, audits and build record. The first
+    freeze's `current_sha_matches` is recomputed at `<fix^>`, the last commit its judge ran on."""
+    rel = which.agreement
+    stored = _read_json(rel, "figures")
     try:
-        fresh = json.loads(json.dumps(agreement_result(frozen())))
+        record = frozen(which)
+        current = judge_sha_at(fix_parent(), record) if which is FIRST else None
+        fresh = json.loads(json.dumps(agreement_result(record, which, current)))
     except Refused as exc:
         raise CheckFailed(f"figures: {exc}") from exc
     for key in sorted(set(stored) | set(fresh)):
         if key == "computed_at":
             continue
         if key not in stored or key not in fresh:
-            raise CheckFailed(f"figures: {AGREEMENT} key {key} is {'missing' if key not in stored else 'not in Format'}")
+            raise CheckFailed(f"figures: {rel} key {key} is {'missing' if key not in stored else 'not in Format'}")
         found = _first_difference(stored[key], fresh[key], key)
         if found:
-            raise CheckFailed(f"figures: {AGREEMENT} {found} differs from its recomputation from the committed files")
+            raise CheckFailed(f"figures: {rel} {found} differs from its recomputation from the committed files")
+
+
+# --- verify: the second freeze --------------------------------------------------------------------
+
+SECOND_KEYS = ("freeze", "judge_sha", "judge_model", "files", "source", "frozen_at", "base_commit", "branch_base",
+               "first_freeze", "fix_commit", "fix_parent_sha", "ruling", "statement", "planned",
+               "in_sample_no_verdict", "no_verdict_ruling")
+
+
+def check_freezes() -> dict[str, Any]:
+    """Step 9: exactly the two freeze files, the second added once and never touched again, with
+    every field as `freeze --second` writes it. Returns the second record."""
+    files = freeze_files()
+    if files != sorted([FREEZE, FREEZE_2]):
+        extra = next((f for f in files if f not in (FREEZE, FREEZE_2)), FREEZE_2)
+        raise CheckFailed(f"freezes: {extra} {'exists' if extra in files else 'is missing'}; there are exactly "
+                          f"two freeze files, {FREEZE} and {FREEZE_2}")
+    touched = _log(FREEZE_2)
+    if len(touched) != 1 or _log(FREEZE_2, added=True) != touched:
+        raise CheckFailed(f"freezes: {FREEZE_2} is touched by {len(touched)} commits, not only the one adding it")
+    held = _names("show", "--name-only", "--format=", touched[0])
+    if held != [FREEZE_2]:
+        others = ", ".join(p for p in held if p != FREEZE_2)
+        raise CheckFailed(f"freezes: the commit adding {FREEZE_2} also holds {others}; it is committed alone")
+    record, first = frozen(SECOND), frozen(FIRST)
+    agreed = _read_json(AGREEMENT, "freezes")["judge_vs"]["consensus"]["agreement"]
+    expected = {
+        "freeze": 2, "judge_model": FROZEN_MODEL, "files": first["files"], "source": first["source"],
+        "base_commit": _git("rev-parse", f"{touched[0]}^").stdout.strip(),
+        "first_freeze": {"path": FREEZE, "commit": FIRST_FREEZE_COMMIT, "judge_sha": first["judge_sha"],
+                         "agreement": AGREEMENT, "published_in": FIRST_MERGE,
+                         "figure": f"{agreed['k']}/{agreed['n']}"},
+        "ruling": SECOND_RULING, "statement": STATEMENT,
+        "planned": {"calls": len(needed_calls()), "usd": PLANNED_USD},
+        "in_sample_no_verdict": first["in_sample_no_verdict"], "no_verdict_ruling": first["no_verdict_ruling"],
+    }
+    if sorted(record) != sorted(SECOND_KEYS):
+        raise CheckFailed(f"freezes: {FREEZE_2} keys are {sorted(record)}, not the Format's")
+    for key, value in expected.items():
+        if record[key] != value:
+            raise CheckFailed(f"freezes: {FREEZE_2} {key} is {record[key]!r}, not {value!r}")
+    try:
+        _when(record["frozen_at"])
+    except (TypeError, ValueError) as exc:
+        raise CheckFailed(f"freezes: {FREEZE_2} frozen_at {record['frozen_at']!r} is not a UTC time") from exc
+    if _commit(str(record["branch_base"])) != record["branch_base"]:
+        raise CheckFailed(f"freezes: {FREEZE_2} branch_base {record['branch_base']!r} is not a commit")
+    return record
+
+
+def check_parse_fix(record: dict[str, Any]) -> None:
+    """Step 10: the fix commit the second freeze names is the one fix commit, and it is confined."""
+    fix = fix_commit()
+    if fix != record["fix_commit"]:
+        raise CheckFailed(f"parse fix: {FREEZE_2} names fix commit {record['fix_commit']}, not {fix}")
+    check_parse_fix_only()
+
+
+def check_second_judge(record: dict[str, Any]) -> None:
+    """Step 11: the second sha holds at the freeze-2 commit and at HEAD, no judge file changed since,
+    and the fix's parent is still the first judge."""
+    f2 = resolve(FREEZE_2)
+    at, current = judge_sha_at(f2, record), judge_sha()
+    if not at == current == record["judge_sha"]:
+        raise CheckFailed(f"second judge: judge sha {current} at HEAD, {at} at the freeze-2 commit {f2[:12]}, "
+                          f"recorded {record['judge_sha']}")
+    if _git("diff", "--quiet", f2, "HEAD", "--", JUDGE_PY, "eval/provider.py", check=False).returncode != 0:
+        raise CheckFailed(f"second judge: rubric/judge.py or eval/provider.py changed after the freeze-2 commit {f2[:12]}")
+    first = frozen(FIRST)["judge_sha"]
+    if record["fix_parent_sha"] != first:
+        raise CheckFailed(f"second judge: {FREEZE_2} fix_parent_sha {record['fix_parent_sha']} is not the first sha {first}")
+
+
+def _committed_at(commit: str) -> datetime:
+    return datetime.fromtimestamp(int(_git("show", "-s", "--format=%ct", commit).stdout.strip()), timezone.utc)
+
+
+def check_order(record: dict[str, Any]) -> None:
+    """Step 12: first merge, fix, second freeze, second judge log, second agreement, each an ancestor
+    of the next as far as they exist; every second call after the freeze; `branch_base` between the
+    first merge and the second freeze."""
+    f2 = resolve(FREEZE_2)
+    chain = [("FIRST_MERGE", FIRST_MERGE), ("the fix commit", record["fix_commit"]), ("the freeze-2 commit", f2)]
+    logged = _log(JUDGE_LOG_2)
+    if logged:
+        chain.append((f"the first commit touching {JUDGE_LOG_2}", logged[0]))
+        if path(AGREEMENT_2).exists() or _log(AGREEMENT_2):
+            try:
+                chain.append((f"the commit adding {AGREEMENT_2}", resolve(AGREEMENT_2)))
+            except CheckFailed as exc:
+                raise CheckFailed(f"order: {exc}") from exc
+    for (a_name, a), (b_name, b) in zip(chain, chain[1:]):
+        if not _ancestor(a, b):
+            raise CheckFailed(f"order: {a_name} {a[:12]} is not an ancestor of {b_name} {b[:12]}")
+    after = max(_committed_at(f2), _when(record["frozen_at"]))
+    for name, items, stamp in ((JUDGE_LOG_2, read_judge_log(SECOND), "scored_at"),
+                               (CRASHES_2, read_crashes(SECOND), "crashed_at")):
+        for item in items:
+            if _when(item[stamp]) <= after:
+                raise CheckFailed(f"order: {name} {item['run']} {item['batch']} {stamp} {item[stamp]} is not after "
+                                  f"the second freeze ({after.strftime(TS_FORMAT)})")
+    base = record["branch_base"]
+    if not _ancestor(FIRST_MERGE, base) or not _ancestor(base, f2):
+        raise CheckFailed(f"order: branch_base {base[:12]} is not between FIRST_MERGE {FIRST_MERGE[:12]} and the "
+                          f"freeze-2 commit {f2[:12]}")
+
+
+def check_second_logs(record: dict[str, Any]) -> None:
+    """Step 13: the second judge log covers the set once by the second sha, and every stored reply
+    re-reads to its row's verdicts; the crash rules hold with no backfilled record."""
+    sha = record["judge_sha"]
+    if not path(JUDGE_LOG_2).exists():
+        raise CheckFailed(f"second logs: {JUDGE_LOG_2} does not exist; the second scoring has not run")
+    rows, crashes = read_judge_log(SECOND), read_crashes(SECOND)
+    for name, items in ((JUDGE_LOG_2, rows), (CRASHES_2, crashes)):
+        for item in items:
+            if item.get("judge_sha") != sha:
+                raise CheckFailed(f"second logs: {name} {item['run']} {item['batch']} has judge sha "
+                                  f"{item.get('judge_sha')}, not the second {sha}")
+    wanted = needed_calls()
+    keys = [(r["run"], r["batch"]) for r in rows]
+    if sorted(keys) != sorted(wanted):
+        missing = sorted(set(wanted) - set(keys))
+        what = f"has no row for {missing[0][0]} {missing[0][1]}" if missing else "has a row the set does not need, or two"
+        raise CheckFailed(f"second logs: {JUDGE_LOG_2} {what}")
+    pairs = [v["pair_id"] for r in rows for v in r["verdicts"]]
+    expected = sorted(r["pair_id"] for rs in wanted.values() for r in rs)
+    if sorted(pairs) != expected:
+        raise CheckFailed(f"second logs: {JUDGE_LOG_2} does not judge each pair of the set once")
+    for row in rows:
+        at = f"second logs: {row['run']} {row['batch']}"
+        stored = row.get("tool_input", "absent")
+        if row.get("crashed"):
+            if stored is not None:
+                raise CheckFailed(f"{at} is a crashed row with a tool_input")
+            continue
+        if not isinstance(stored, list):
+            raise CheckFailed(f"{at} has no stored tool_input")
+        shapes = [verdicts_shape(x) if isinstance(x, dict) else "other" for x in stored]
+        bad = next((x for x in shapes if x in ("bad_string", "other")), None)
+        if bad:
+            raise CheckFailed(f"{at} stores a {bad!r} verdicts shape on a row that is not crashed")
+        try:
+            read = reread_verdicts(stored, row["batch"])
+        except ValueError as exc:
+            raise CheckFailed(f"{at} stores a reply judge() does not read: {exc}") from exc
+        for v in row["verdicts"]:
+            want = read.get(v["criterion"])
+            if want != {"passed": v["passed"], "judge_error": v["judge_error"]}:
+                raise CheckFailed(f"{at} {v['pair_id']} reads passed={v['passed']} judge_error={v['judge_error']}, "
+                                  f"but its stored tool_input gives {want}")
+    try:
+        check_crashes(SECOND)
+        check_scored_after_labels(SECOND)
+    except CheckFailed as exc:
+        raise CheckFailed(f"second logs: {exc}") from exc
+
+
+def check_second_agreement() -> None:
+    """Step 14: the second agreement, its rescore block included, equals its recomputation from the
+    second logs' stored replies."""
+    try:
+        check_judge_crashes_json(SECOND)
+        check_figures_json(SECOND)
+    except CheckFailed as exc:
+        raise CheckFailed(f"second agreement: {exc}") from exc
+
+
+SECOND_FILES = (FREEZE_2, JUDGE_LOG_2, CRASHES_2, AGREEMENT_2)
+
+
+def check_second_records() -> None:
+    """Step 15: once the second figure exists, its records are history: one commit adds the
+    agreement, nothing touches the four second-freeze files after it, and before it each commit to
+    a second log only appended."""
+    try:
+        a2 = resolve(AGREEMENT_2)
+    except CheckFailed as exc:
+        raise CheckFailed(f"second records: {exc}") from exc
+    later = _git("log", "--reverse", "--format=%H", f"{a2}..HEAD", "--", *SECOND_FILES).stdout.split()
+    if later:
+        raise CheckFailed(f"second records: commit {later[0][:12]} touches a second-freeze record after the "
+                          f"agreement commit {a2[:12]}")
+    for rel in (JUDGE_LOG_2, CRASHES_2):
+        before = b""
+        for c in _log(rel):
+            data = _git_bytes("show", f"{c}:{rel}")
+            if data is None or not data.startswith(before):
+                raise CheckFailed(f"second records: commit {c[:12]} rewrites {rel} instead of appending to it")
+            before = data
+
+
+SECOND_ALLOWED_PATHS = (
+    re.compile(r"rubric/judge\.py|rubric/validation/heldout\.py|scripts/heldout\.py"),
+    re.compile(r"tests/test_heldout_[^/]+\.py|tests/test_judge[^/]*\.py|tests/fixtures/heldout/.+"),
+    re.compile("|".join(re.escape(f) for f in SECOND_FILES)),
+    re.compile(r"README\.md|rubric/rubric\.md|docs/evidence/step-6-judge-heldout\.md"),
+)
+
+
+def second_tip() -> str:
+    """`<tip2>`: the second parent of the first merge on HEAD's first-parent chain that brought the
+    freeze-2 commit in, or HEAD before such a merge exists."""
+    f2 = resolve(FREEZE_2)
+    for m in _git("rev-list", "--reverse", "--first-parent", "--merges", "HEAD").stdout.split():
+        if _ancestor(f2, f"{m}^2") and not _ancestor(f2, f"{m}^1"):
+            return _git("rev-parse", f"{m}^2").stdout.strip()
+    return head()
+
+
+def check_branch_paths(record: dict[str, Any]) -> None:
+    """Step 16: the judge-verdicts-string branch changed only its own paths, and nothing under runs/."""
+    for p in _names("diff", "--name-only", f"{record['branch_base']}..{second_tip()}"):
+        if not any(rx.fullmatch(p) for rx in SECOND_ALLOWED_PATHS):
+            raise CheckFailed(f"branch paths: {p} is outside the second freeze's allowed path list")
+
+
+def verify_second() -> None:
+    """Steps 9-16, run when a freeze file other than the first exists."""
+    record = check_freezes()
+    check_parse_fix(record)
+    check_second_judge(record)
+    check_order(record)
+    check_second_logs(record)
+    check_second_agreement()
+    check_second_records()
+    check_branch_paths(record)
 
 
 def verify() -> dict[str, Any]:
     """Every integrity and ordering check of AC-20, in order. Raises CheckFailed on the first violation."""
     base, freeze_c, build_c = check_commits()
-    check_judge_unchanged(freeze_c)
+    check_judge_unchanged()
     try:
         sha_gate()
-        freeze_gate()
+        freeze_gate(FIRST, compare_sha=False)
     except Refused as exc:
         raise CheckFailed(f"gates: {exc}") from exc
     check_ancestry(freeze_c, build_c)
@@ -2463,10 +3549,13 @@ def verify() -> dict[str, Any]:
     check_crashes()
     check_judge_crashes_json()
     check_figures_json()
-    check_runs(base)
-    check_paths(base)
+    check_first_runs()
+    check_first_paths()
+    check_first_artifacts()
     check_home()
     check_scores()
+    if freeze_files() != [FREEZE]:
+        verify_second()
     check_readme()
     check_evidence()
     return {"ok": True, "base": base, "freeze_commit": freeze_c, "build_commit": build_c}

@@ -1,0 +1,585 @@
+{
+  "schema": 1,
+  "computed_at": "2026-12-09T08:36:12Z",
+  "judge": {
+    "sha": "d6b09687c2983949fece6af037d392ddc36a4272afb6e3a1528164b224f62a6e",
+    "model": "claude-sonnet-5-5",
+    "frozen_at": "2026-12-09T08:07:38Z",
+    "current_sha_matches": true
+  },
+  "set": {
+    "path": "rubric/validation/heldout.jsonl",
+    "sha256": "b6a632acebf53727f1e6f65b85ed5d223e9e43790c4c0277f6ba3ef44772e554",
+    "pairs": 32,
+    "freeze_commit": "45686f3e0791edc8d332f8f86c2485481b8a4613",
+    "build_commit": "b8d9d2f1ec5c639696911a00feda1f59590e3965",
+    "by_origin": {
+      "injected_defect": 16,
+      "natural": 16
+    },
+    "by_construct_class": {
+      "fail": 16,
+      "presumed_pass": 16
+    },
+    "by_criterion": {
+      "judge.all_trigger_lists_written_out": 1,
+      "judge.blended_margin_not_derived_from_rows": 2,
+      "judge.cause_grounded_or_declared": 1,
+      "judge.flags_not_softened": 4,
+      "judge.gap_week_is_a_filing_artifact": 2,
+      "judge.low_confidence_projections_carry_their_reason": 2,
+      "judge.no_adjectives_on_numbers": 4,
+      "judge.no_hallucinated_figures": 3,
+      "judge.recommended_actions_are_decisions_for_a_human": 3,
+      "judge.stop_conditions_reported_not_silent": 4,
+      "judge.summary_matches_what_was_built": 4,
+      "judge.union_reasoning_is_stated": 2
+    },
+    "condition_absent": 1
+  },
+  "labellers": {
+    "family": "Claude (Anthropic)",
+    "same_family_as_judge": true,
+    "subagent_models": {
+      "a": "claude-opus-5-5",
+      "b": "claude-opus-5-5"
+    },
+    "subagent_model_source": "declared by orchestrator",
+    "audits_ok": true,
+    "attempts": {
+      "a": {
+        "1": 1,
+        "2": 2,
+        "3": 1
+      },
+      "b": {
+        "1": 1,
+        "2": 1,
+        "3": 1
+      }
+    },
+    "subagent_ids": {
+      "a": [
+        "3d9f557b-543b-4d72-b00e-4706878a52bf",
+        "32642ec1-a260-4266-a9b9-e2786dca2995",
+        "9238e0a1-d2c5-48a2-89bd-5372477363f1",
+        "18ac3a27-3ba0-4c9b-9994-478bff74190b"
+      ],
+      "b": [
+        "b759863a-1148-420b-bb9a-1cde12d77d25",
+        "4727827d-36ac-4a14-91b1-c58e335443de",
+        "9074e8e1-5cf6-42a9-9d37-775beb2f75c1"
+      ]
+    },
+    "a_vs_b": {
+      "n": 32,
+      "agree": 32,
+      "rate": 1.0,
+      "wilson95": [
+        0.8928,
+        1.0
+      ],
+      "kappa": 1.0
+    },
+    "tie_share": 0.0,
+    "agreement_low": false
+  },
+  "consensus": {
+    "pairs": 32,
+    "pass": 11,
+    "fail": 21,
+    "ties": 0,
+    "realised_vs_construct": {
+      "presumed_pass->fail": 5,
+      "fail->pass": 0
+    },
+    "class_floor_met": {
+      "pass": false,
+      "fail": true
+    }
+  },
+  "controls": {
+    "valid": 0,
+    "invalid": []
+  },
+  "judge_vs": {
+    "consensus": {
+      "n": 32,
+      "agreement": {
+        "k": 29,
+        "n": 32,
+        "rate": 0.9062,
+        "wilson95": [
+          0.7578,
+          0.9676
+        ]
+      },
+      "sensitivity": {
+        "k": 20,
+        "n": 21,
+        "rate": 0.9524,
+        "wilson95": [
+          0.7733,
+          0.9915
+        ]
+      },
+      "specificity": {
+        "k": 9,
+        "n": 11,
+        "rate": 0.8182,
+        "wilson95": [
+          0.523,
+          0.9486
+        ]
+      },
+      "kappa": 0.7876
+    },
+    "labeller_a": {
+      "n": 32,
+      "agreement": {
+        "k": 29,
+        "n": 32,
+        "rate": 0.9062,
+        "wilson95": [
+          0.7578,
+          0.9676
+        ]
+      },
+      "sensitivity": {
+        "k": 20,
+        "n": 21,
+        "rate": 0.9524,
+        "wilson95": [
+          0.7733,
+          0.9915
+        ]
+      },
+      "specificity": {
+        "k": 9,
+        "n": 11,
+        "rate": 0.8182,
+        "wilson95": [
+          0.523,
+          0.9486
+        ]
+      },
+      "kappa": 0.7876
+    },
+    "labeller_b": {
+      "n": 32,
+      "agreement": {
+        "k": 29,
+        "n": 32,
+        "rate": 0.9062,
+        "wilson95": [
+          0.7578,
+          0.9676
+        ]
+      },
+      "sensitivity": {
+        "k": 20,
+        "n": 21,
+        "rate": 0.9524,
+        "wilson95": [
+          0.7733,
+          0.9915
+        ]
+      },
+      "specificity": {
+        "k": 9,
+        "n": 11,
+        "rate": 0.8182,
+        "wilson95": [
+          0.523,
+          0.9486
+        ]
+      },
+      "kappa": 0.7876
+    },
+    "injected": {
+      "n": 16,
+      "agreement": {
+        "k": 15,
+        "n": 16,
+        "rate": 0.9375,
+        "wilson95": [
+          0.7167,
+          0.9889
+        ]
+      },
+      "sensitivity": {
+        "k": 15,
+        "n": 16,
+        "rate": 0.9375,
+        "wilson95": [
+          0.7167,
+          0.9889
+        ]
+      },
+      "specificity": {
+        "k": 0,
+        "n": 0,
+        "rate": null,
+        "wilson95": null
+      },
+      "kappa": 0.0
+    }
+  },
+  "labellers_vs_injected": {
+    "labeller_a": {
+      "n": 16,
+      "agreement": {
+        "k": 16,
+        "n": 16,
+        "rate": 1.0,
+        "wilson95": [
+          0.8064,
+          1.0
+        ]
+      }
+    },
+    "labeller_b": {
+      "n": 16,
+      "agreement": {
+        "k": 16,
+        "n": 16,
+        "rate": 1.0,
+        "wilson95": [
+          0.8064,
+          1.0
+        ]
+      }
+    }
+  },
+  "splits": {
+    "natural": {
+      "n": 16,
+      "agreement": {
+        "k": 14,
+        "n": 16,
+        "rate": 0.875,
+        "wilson95": [
+          0.6398,
+          0.965
+        ]
+      },
+      "sensitivity": {
+        "k": 5,
+        "n": 5,
+        "rate": 1.0,
+        "wilson95": [
+          0.5655,
+          1.0
+        ]
+      },
+      "specificity": {
+        "k": 9,
+        "n": 11,
+        "rate": 0.8182,
+        "wilson95": [
+          0.523,
+          0.9486
+        ]
+      },
+      "kappa": 0.7377
+    },
+    "injected_defect": {
+      "n": 16,
+      "agreement": {
+        "k": 15,
+        "n": 16,
+        "rate": 0.9375,
+        "wilson95": [
+          0.7167,
+          0.9889
+        ]
+      },
+      "sensitivity": {
+        "k": 15,
+        "n": 16,
+        "rate": 0.9375,
+        "wilson95": [
+          0.7167,
+          0.9889
+        ]
+      },
+      "specificity": {
+        "k": 0,
+        "n": 0,
+        "rate": null,
+        "wilson95": null
+      },
+      "kappa": 0.0
+    },
+    "injected_control": {
+      "n": 0,
+      "agreement": {
+        "k": 0,
+        "n": 0,
+        "rate": null,
+        "wilson95": null
+      },
+      "sensitivity": {
+        "k": 0,
+        "n": 0,
+        "rate": null,
+        "wilson95": null
+      },
+      "specificity": {
+        "k": 0,
+        "n": 0,
+        "rate": null,
+        "wilson95": null
+      },
+      "kappa": null
+    },
+    "excluding_condition_absent": {
+      "n": 31,
+      "agreement": {
+        "k": 28,
+        "n": 31,
+        "rate": 0.9032,
+        "wilson95": [
+          0.751,
+          0.9665
+        ]
+      },
+      "sensitivity": {
+        "k": 20,
+        "n": 21,
+        "rate": 0.9524,
+        "wilson95": [
+          0.7733,
+          0.9915
+        ]
+      },
+      "specificity": {
+        "k": 8,
+        "n": 10,
+        "rate": 0.8,
+        "wilson95": [
+          0.4902,
+          0.9433
+        ]
+      },
+      "kappa": 0.7726
+    }
+  },
+  "disagreement_pairs": [
+    {
+      "pair_id": "h-004",
+      "criterion": "judge.summary_matches_what_was_built",
+      "origin": "natural",
+      "kind": [
+        "judge_vs_consensus"
+      ],
+      "labeller_a": true,
+      "labeller_b": true,
+      "judge": false,
+      "judge_error": false,
+      "injected_label": null
+    },
+    {
+      "pair_id": "h-014",
+      "criterion": "judge.no_adjectives_on_numbers",
+      "origin": "injected_defect",
+      "kind": [
+        "judge_error"
+      ],
+      "labeller_a": false,
+      "labeller_b": false,
+      "judge": false,
+      "judge_error": true,
+      "injected_label": false
+    },
+    {
+      "pair_id": "h-024",
+      "criterion": "judge.recommended_actions_are_decisions_for_a_human",
+      "origin": "natural",
+      "kind": [
+        "judge_vs_consensus"
+      ],
+      "labeller_a": true,
+      "labeller_b": true,
+      "judge": false,
+      "judge_error": false,
+      "injected_label": null
+    }
+  ],
+  "judge_errors": 1,
+  "judge_crashes": {
+    "calls": 27,
+    "crashed": 2,
+    "affected_pairs": [
+      "h-014"
+    ],
+    "crashed_twice": [
+      "h-014"
+    ],
+    "unmeasured": 0,
+    "bound_consensus": {
+      "n": 32,
+      "agreement": {
+        "k": 29,
+        "n": 32,
+        "rate": 0.9062,
+        "wilson95": [
+          0.7578,
+          0.9676
+        ]
+      },
+      "sensitivity": {
+        "k": 20,
+        "n": 21,
+        "rate": 0.9524,
+        "wilson95": [
+          0.7733,
+          0.9915
+        ]
+      },
+      "specificity": {
+        "k": 9,
+        "n": 11,
+        "rate": 0.8182,
+        "wilson95": [
+          0.523,
+          0.9486
+        ]
+      },
+      "kappa": 0.7876
+    }
+  },
+  "cost": {
+    "deep_runs_usd": 2.699884,
+    "judge_usd": 1.079223,
+    "labellers": {
+      "api_usd": 0.0,
+      "chars_read": 2397258,
+      "cases_labelled": 74,
+      "rates": "claude-sonnet-5-5 PRICING (proxy)",
+      "estimated_usd_lower_bound": 1.3466,
+      "formula": "ceil(chars_read/4)*input + 200*cases_labelled*output, per 1e6"
+    },
+    "spent_by_this_scoring_usd": 1.079223
+  },
+  "caveats": [
+    "same model family: the labellers (claude-opus-5-5) and the judge (claude-sonnet-5-5) are both Claude (Anthropic), so a blind spot they share inflates agreement",
+    "one-off, tied to judge sha d6b09687c298: any change to the judge's files, the Run class or the judge model makes this figure stale",
+    "Wilson 95% intervals on 32 pairs are wide",
+    "class floor not met after consensus: 11 pass and 21 fail against a floor of 12 each; nothing was topped up",
+    "the headline includes condition-absent pairs; splits.excluding_condition_absent leaves them out",
+    "labeller model was declared by the orchestrator, not read from transcripts",
+    "judge crashed on 2 of 27 calls (pairs h-014): a crashed call is re-sampled once, and a second crash counts its pairs as judge errors; 0 crash record(s) have no measured cost; read as judge errors, the affected pairs give agreement 29/32, sensitivity 20/21 and specificity 9/11",
+    "re-scored once on the same 32 held-out pairs after a parse fix, judge sha d6b09687c298: the set and its labels were seen before this scoring, so this is the same set seen twice, weaker than a fresh set",
+    "4 pair(s) differ from the first scoring (h-007, h-014, h-024, h-025); every call in this scoring was a new sample, so each difference is attributed to resampling; 0 of them (none) were read only because of the parse fix, their new reply having sent verdicts as a string that decoded, which the judge before the fix would have crashed on",
+    "the parse fix decoded 0 of 26 calls, so it touched no verdict"
+  ],
+  "rescore": {
+    "first": {
+      "agreement": "rubric/validation/heldout-agreement.json",
+      "judge_sha": "b0ad73508a4196efee0dc9f763718dc579c1192277c1ed912a30d5ed99f9e779",
+      "judge_vs_consensus": {
+        "agreement": {
+          "k": 29,
+          "n": 32,
+          "rate": 0.9062,
+          "wilson95": [
+            0.7578,
+            0.9676
+          ]
+        },
+        "sensitivity": {
+          "k": 19,
+          "n": 21,
+          "rate": 0.9048,
+          "wilson95": [
+            0.7109,
+            0.9735
+          ]
+        },
+        "specificity": {
+          "k": 10,
+          "n": 11,
+          "rate": 0.9091,
+          "wilson95": [
+            0.6226,
+            0.9838
+          ]
+        }
+      }
+    },
+    "same_set": {
+      "sha256": "b6a632acebf53727f1e6f65b85ed5d223e9e43790c4c0277f6ba3ef44772e554",
+      "pairs": 32
+    },
+    "pairs_changed": [
+      {
+        "pair_id": "h-007",
+        "criterion": "judge.no_adjectives_on_numbers",
+        "first": {
+          "passed": true,
+          "judge_error": false
+        },
+        "second": {
+          "passed": false,
+          "judge_error": false
+        },
+        "consensus": false,
+        "attribution": "resampling",
+        "read_via_parse_fix": false
+      },
+      {
+        "pair_id": "h-014",
+        "criterion": "judge.no_adjectives_on_numbers",
+        "first": {
+          "passed": false,
+          "judge_error": false
+        },
+        "second": {
+          "passed": false,
+          "judge_error": true
+        },
+        "consensus": false,
+        "attribution": "resampling",
+        "read_via_parse_fix": false
+      },
+      {
+        "pair_id": "h-024",
+        "criterion": "judge.recommended_actions_are_decisions_for_a_human",
+        "first": {
+          "passed": true,
+          "judge_error": false
+        },
+        "second": {
+          "passed": false,
+          "judge_error": false
+        },
+        "consensus": true,
+        "attribution": "resampling",
+        "read_via_parse_fix": false
+      },
+      {
+        "pair_id": "h-025",
+        "criterion": "judge.stop_conditions_reported_not_silent",
+        "first": {
+          "passed": false,
+          "judge_error": true
+        },
+        "second": {
+          "passed": false,
+          "judge_error": false
+        },
+        "consensus": false,
+        "attribution": "resampling",
+        "read_via_parse_fix": false
+      }
+    ],
+    "attributed": {
+      "resampling": 4
+    },
+    "read_via_parse_fix_pairs": [],
+    "calls": 26,
+    "decoded_string_calls": 0,
+    "decoded_string_pairs": []
+  }
+}

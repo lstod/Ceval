@@ -451,3 +451,157 @@ def test_agree_refuses_a_crash_record_by_another_sha(repo, capsys):
     assert helpers.cli().main(["agree"]) == 2
     assert f"{heldout.CRASHES} has a call by judge sha" in capsys.readouterr().err
     assert not (repo / heldout.AGREEMENT).exists()
+
+
+# --- agree --freeze 2: the re-score beside the first figure (AC-9, AC-10) -------------------------
+
+
+@pytest.fixture(scope="module")
+def first_finished(tmp_path_factory):
+    root = tmp_path_factory.mktemp("agree-second") / "repo"
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(heldout, "ROOT", root)
+        mp.setattr(heldout, "JUDGE_ROOT", root)
+        helpers.stage(root, labelled=True)
+        helpers.finish_first(root)
+    return root
+
+
+@pytest.fixture
+def frozen2(first_finished, tmp_path, monkeypatch):
+    root = tmp_path / "repo"
+    shutil.copytree(first_finished, root)
+    shutil.copytree(first_finished.parent / "sessions", tmp_path / "sessions")
+    monkeypatch.setattr(heldout, "ROOT", root)
+    monkeypatch.setattr(heldout, "JUDGE_ROOT", root)
+    helpers.stage_second(root, monkeypatch)
+    monkeypatch.setattr(heldout, "utc_now", lambda: helpers.SCORED_AT_2)
+    return root
+
+
+def _rescore(root: Path, monkeypatch, fake) -> dict:
+    """Score the second freeze with `fake`, commit its logs, run `agree --freeze 2`; the file it wrote."""
+    monkeypatch.setattr(provider, "get", lambda name=None: fake)
+    while heldout.score(which=heldout.SECOND)["pending"]:
+        pass
+    helpers.commit(root, "second judge", heldout.JUDGE_LOG_2,
+                   *([heldout.CRASHES_2] if (root / heldout.CRASHES_2).exists() else []))
+    assert helpers.cli().main(["agree", "--freeze", "2"]) == 0
+    return json.loads((root / heldout.AGREEMENT_2).read_text())
+
+
+def _single_pair_call() -> tuple[int, str]:
+    """The call number (from 1, in score's order) of the first call judging one pair, and that pair."""
+    for n, (key, rows) in enumerate(sorted(heldout.needed_calls().items()), start=1):
+        if len(rows) == 1:
+            return n, rows[0]["pair_id"]
+    raise AssertionError("no call judges exactly one pair")
+
+
+def test_agree_second_writes_every_key_of_the_first(frozen2, monkeypatch):
+    out = _rescore(frozen2, monkeypatch, helpers.Fake("list"))
+    first = json.loads((frozen2 / heldout.AGREEMENT).read_text())
+    assert set(out) == set(first) | {"rescore"}
+    assert set(out["cost"]) == set(first["cost"]) | {"spent_by_this_scoring_usd"}
+    second = heldout.frozen(heldout.SECOND)
+    assert out["judge"]["sha"] == second["judge_sha"] != first["judge"]["sha"]
+    assert out["judge"]["current_sha_matches"] is True
+    assert out["set"]["freeze_commit"] == heldout.resolve(heldout.FREEZE_2)
+    assert out["cost"]["spent_by_this_scoring_usd"] == out["cost"]["judge_usd"] == round(
+        sum(r["cost_usd"] for r in heldout.read_judge_log(heldout.SECOND)), 6)
+    assert out["cost"]["deep_runs_usd"] == first["cost"]["deep_runs_usd"]
+    assert out["cost"]["labellers"] == first["cost"]["labellers"]
+    assert f"one-off, tied to judge sha {second['judge_sha'][:12]}" in " ".join(out["caveats"])
+    block = out["rescore"]
+    assert set(block) == {"first", "same_set", "pairs_changed", "attributed", "read_via_parse_fix_pairs", "calls",
+                          "decoded_string_calls", "decoded_string_pairs"}
+    assert block["first"] == {"agreement": heldout.AGREEMENT, "judge_sha": first["judge"]["sha"],
+                              "judge_vs_consensus": {k: first["judge_vs"]["consensus"][k]
+                                                     for k in ("agreement", "sensitivity", "specificity")}}
+    assert block["same_set"] == {"sha256": first["set"]["sha256"], "pairs": first["set"]["pairs"]}
+    assert block["calls"] == len(heldout.needed_calls())
+    assert heldout.check_figures_json(heldout.SECOND) is None
+    assert heldout.check_judge_crashes_json(heldout.SECOND) is None
+
+
+def _sentences(out: dict) -> list[str]:
+    return out["caveats"][-3:]
+
+
+def test_rescore_no_change_and_nothing_decoded(frozen2, monkeypatch):
+    out = _rescore(frozen2, monkeypatch, helpers.Fake("list"))
+    block, pairs = out["rescore"], out["set"]["pairs"]
+    assert block["pairs_changed"] == [] and block["attributed"] == {"resampling": 0}
+    assert block["read_via_parse_fix_pairs"] == [] and block["decoded_string_calls"] == 0
+    assert block["decoded_string_pairs"] == []
+    sha12 = out["judge"]["sha"][:12]
+    assert _sentences(out) == [
+        f"re-scored once on the same {pairs} held-out pairs after a parse fix, judge sha {sha12}: the set and its "
+        f"labels were seen before this scoring, so this is the same set seen twice, weaker than a fresh set",
+        "0 pairs differ from the first scoring",
+        f"the parse fix decoded 0 of {block['calls']} calls, so it touched no verdict",
+    ]
+
+
+def test_rescore_a_changed_list_read_pair(frozen2, monkeypatch):
+    n, pair = _single_pair_call()
+    out = _rescore(frozen2, monkeypatch, helpers.Fake("list", fails={n}))
+    block = out["rescore"]
+    row = next(r for r in heldout.read_set() if r["pair_id"] == pair)
+    assert block["pairs_changed"] == [{
+        "pair_id": pair, "criterion": row["criterion"],
+        "first": {"passed": True, "judge_error": False}, "second": {"passed": False, "judge_error": False},
+        "consensus": True, "attribution": "resampling", "read_via_parse_fix": False}]
+    assert block["attributed"] == {"resampling": 1} and block["read_via_parse_fix_pairs"] == []
+    assert _sentences(out)[1] == (
+        f"1 pair(s) differ from the first scoring ({pair}); every call in this scoring was a new sample, so each "
+        f"difference is attributed to resampling; 0 of them (none) were read only because of the parse fix, "
+        f"their new reply having sent verdicts as a string that decoded, which the judge before the fix would "
+        f"have crashed on")
+
+
+def test_rescore_a_changed_decoded_string_pair_and_an_unchanged_one(frozen2, monkeypatch):
+    n, pair = _single_pair_call()
+    other = n + 1
+    other_pairs = sorted(r["pair_id"] for r in sorted(heldout.needed_calls().items())[other - 1][1])
+    out = _rescore(frozen2, monkeypatch, helpers.Fake("list", sends={n: "string", other: "string"}, fails={n}))
+    block = out["rescore"]
+    assert [x["pair_id"] for x in block["pairs_changed"]] == [pair]
+    assert block["pairs_changed"][0]["attribution"] == "resampling"
+    assert block["pairs_changed"][0]["read_via_parse_fix"] is True
+    assert block["read_via_parse_fix_pairs"] == [pair]
+    assert not set(other_pairs) & {x["pair_id"] for x in block["pairs_changed"]}
+    assert block["decoded_string_calls"] == 2
+    assert block["decoded_string_pairs"] == sorted([pair, *other_pairs])
+    assert _sentences(out)[1].endswith(
+        f"1 of them ({pair}) were read only because of the parse fix, their new reply having sent verdicts as a "
+        f"string that decoded, which the judge before the fix would have crashed on")
+    assert _sentences(out)[2] == (f"the parse fix decoded 2 of {block['calls']} calls "
+                                  f"(pairs {', '.join(block['decoded_string_pairs'])})")
+    assert not any("not the parse fix" in c or "not to the parse fix" in c for c in out["caveats"])
+
+
+@pytest.mark.parametrize("argv", [["agree"], ["agree", "--freeze", "1"]])
+def test_agree_first_freeze_closed(frozen2, capsys, argv):
+    before = (frozen2 / heldout.AGREEMENT).read_bytes()
+    assert helpers.cli().main(argv) == 2
+    assert "is closed: heldout-freeze-2.json exists; agree with --freeze 2" in capsys.readouterr().err
+    assert (frozen2 / heldout.AGREEMENT).read_bytes() == before
+
+
+def test_report_prints_both_summaries_first_first(frozen2, monkeypatch, capsys):
+    out = _rescore(frozen2, monkeypatch, helpers.Fake("list"))
+    capsys.readouterr()
+    assert helpers.cli().main(["report"]) == 0
+    captured = capsys.readouterr()
+    first12 = heldout.frozen()["judge_sha"][:12]
+    second12 = out["judge"]["sha"][:12]
+    assert captured.out.index(f"first freeze {first12} (as measured)") < captured.out.index(f"second freeze {second12}")
+    assert captured.err == ""
+
+
+def test_report_warns_against_the_latest_freeze(frozen2, monkeypatch, capsys):
+    monkeypatch.setattr(heldout, "judge_sha", lambda: heldout.frozen()["judge_sha"])
+    assert helpers.cli().main(["report"]) == 0
+    err = capsys.readouterr().err
+    assert f"differs from frozen {heldout.frozen(heldout.SECOND)['judge_sha']}" in err

@@ -2,17 +2,18 @@
 """Measure the judge on a held-out labelled set, one step per subcommand.
 
     scripts/heldout.py freeze [--ruling REF]     freeze the judge before any held-out run exists
+    scripts/heldout.py freeze --second           freeze the parse-fixed judge before its one re-score
     scripts/heldout.py mark --seeds 9016 9017    fence the new deep runs off from score.py
     scripts/heldout.py dryrun                    the pool, the floors, and whether seed 9018 is needed
     scripts/heldout.py build                     select the set and write it with its sha, once
     scripts/heldout.py kit --chunk N --dest DIR  one chunk's kit for one labeller session
     scripts/heldout.py audit --transcript P --allowed-dir D --labeller a --chunk N --subagent-model NAME
                                                  audit one labeller attempt and keep it
-    scripts/heldout.py score [--provider anthropic]
+    scripts/heldout.py score [--freeze {1,2}] [--provider anthropic]
                                                  paid: the frozen judge on the set, resumable;
                                                  exit 3 when a crashed call waits for its re-sample
-    scripts/heldout.py agree                     labeller and judge agreement, costs and caveats
-    scripts/heldout.py report                    print the result; warn if the judge has moved
+    scripts/heldout.py agree [--freeze {1,2}]    labeller and judge agreement, costs and caveats
+    scripts/heldout.py report                    print both results; warn if the judge has moved
     scripts/heldout.py verify                    every integrity and ordering check
 
 Each step prints JSON on success and exits 2 with a one-line reason when it refuses; verify
@@ -33,6 +34,11 @@ from rubric.validation import heldout  # noqa: E402
 
 
 def _freeze(args: argparse.Namespace) -> int:
+    if args.second:
+        if args.ruling is not None:
+            raise heldout.Refused("--ruling is for the first freeze; the second freeze records its own ruling")
+        print(json.dumps(heldout.freeze_second()))
+        return 0
     print(json.dumps(heldout.freeze(args.ruling)))
     return 0
 
@@ -62,8 +68,22 @@ def _audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _which(args: argparse.Namespace) -> heldout.Freeze:
+    return heldout.SECOND if args.freeze == 2 else heldout.FIRST
+
+
 def _score(args: argparse.Namespace) -> int:
-    result = heldout.score(args.provider)
+    which = _which(args)
+    try:
+        result = heldout.score(args.provider, which)
+    except (heldout.Refused, heldout.CheckFailed):
+        raise
+    except Exception as exc:
+        # A provider error: say how many judge() calls this run made before the traceback, so the
+        # spend can be reconciled with the rows written.
+        if which is heldout.SECOND and hasattr(exc, "provider_calls"):
+            print(json.dumps({"provider_calls": exc.provider_calls, "provider_errors": 1}), flush=True)
+        raise
     print(json.dumps(result))
     if result["pending"]:
         print(f"pending: {len(result['pending'])} call(s) crashed once and wait for their one re-sample; "
@@ -72,8 +92,8 @@ def _score(args: argparse.Namespace) -> int:
     return 0
 
 
-def _agree(_args: argparse.Namespace) -> int:
-    print(json.dumps(heldout.agree()))
+def _agree(args: argparse.Namespace) -> int:
+    print(json.dumps(heldout.agree(_which(args))))
     return 0
 
 
@@ -100,6 +120,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("freeze", help="write heldout-freeze.json")
     p.add_argument("--ruling", default=None, help="run-log reference of a gate ruling on missing verdicts")
+    p.add_argument("--second", action="store_true",
+                   help="write heldout-freeze-2.json for the parse-fixed judge, before its one re-score")
     p.set_defaults(handler=_freeze)
 
     p = sub.add_parser("mark", help="write the HELDOUT marker into each new source run")
@@ -127,10 +149,12 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(handler=_audit)
 
     p = sub.add_parser("score", help="paid: judge each (run, batch) the set needs, once")
+    p.add_argument("--freeze", type=int, choices=[1, 2], default=1, help="which freeze's judge scores (default 1)")
     p.add_argument("--provider", choices=["anthropic", "bedrock"], default=None)
     p.set_defaults(handler=_score)
 
-    p = sub.add_parser("agree", help="write heldout-agreement.json")
+    p = sub.add_parser("agree", help="write heldout-agreement.json, or with --freeze 2 heldout-agreement-2.json")
+    p.add_argument("--freeze", type=int, choices=[1, 2], default=1, help="which freeze's scoring (default 1)")
     p.set_defaults(handler=_agree)
 
     p = sub.add_parser("verify", help="the integrity and ordering checks; exit 0, or 1 naming the first violation")

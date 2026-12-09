@@ -1,0 +1,1 @@
+tests/test_heldout_score.py::test_score_records_a_crash_and_exits_3 the crash error text follows the parse rule's message for a non-decodable string; the == assertion is kept, count unchanged

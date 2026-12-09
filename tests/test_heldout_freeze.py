@@ -223,3 +223,279 @@ def test_changed_judge_refuses(changed, capsys, command, which):
     assert "differs from frozen" in capsys.readouterr().err
     assert _files(root) == before
     assert calls["n"] == 0
+
+
+# --- the parse fix is one commit, confined to the reply-reading statement (AC-4) -----------------
+
+FIXED_JUDGE = helpers.CEVAL / "rubric" / "judge.py"
+
+
+@pytest.fixture
+def fixable(tmp_path, monkeypatch):
+    """A repository whose root commit holds the judge files as first frozen, then a first freeze
+    commit standing in for FIRST_FREEZE_COMMIT; the judge files are hashed from here."""
+    root = helpers.init_repo(tmp_path / "repo", judge=True)
+    monkeypatch.setattr(heldout, "ROOT", root)
+    monkeypatch.setattr(heldout, "JUDGE_ROOT", root)
+    helpers.write_json(root / heldout.FREEZE, {"judge_sha": "0" * 64, "judge_model": config.JUDGE,
+                                               "files": sorted(heldout.judge_files())})
+    monkeypatch.setattr(heldout, "FIRST_FREEZE_COMMIT", helpers.commit(root, "freeze", heldout.FREEZE))
+    return root
+
+
+def _write(root, rel: str, text: str) -> None:
+    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+    (root / rel).write_text(text)
+
+
+def _fix(root, text: str | None = None, *also: str) -> str:
+    """Commit `text` (default: this checkout's fixed judge) as rubric/judge.py, with `also`."""
+    _write(root, "rubric/judge.py", FIXED_JUDGE.read_text() if text is None else text)
+    return helpers.commit(root, "fix", "rubric/judge.py", *also)
+
+
+def _fails(match: str) -> None:
+    with pytest.raises(heldout.CheckFailed, match=match):
+        heldout.fix_commit()
+        heldout.check_parse_fix_only()
+
+
+def test_fix_commit_the_checkout_differs_only_inside_the_statement():
+    before = helpers.real_bytes("rubric/judge.py").decode()
+    assert FIXED_JUDGE.read_text() != before
+    b, a = heldout.reply_statement(before), heldout.reply_statement(FIXED_JUDGE.read_text())
+    assert b[0] == a[0] and before.splitlines()[b[1]:] == FIXED_JUDGE.read_text().splitlines()[a[1]:]
+
+
+def test_parse_fix_passes_an_edit_inside_the_statement(fixable):
+    fix = _fix(fixable)
+    assert heldout.fix_commit() == fix
+    assert heldout.check_parse_fix_only() is None
+
+
+def test_fix_commit_refuses_no_fix(fixable):
+    _fails("parse fix: 0 commits after .* touch rubric/judge.py, not 1")
+
+
+def test_fix_commit_refuses_a_second_judge_commit(fixable):
+    _fix(fixable)
+    _fix(fixable, FIXED_JUDGE.read_text().replace("raw = json.loads(raw)", "raw = json.loads(raw)  # again"))
+    _fails("parse fix: 2 commits after .* touch rubric/judge.py, not 1")
+
+
+def test_fix_commit_refuses_a_fix_that_touches_another_path(fixable):
+    _write(fixable, "notes.md", "x\n")
+    _fix(fixable, None, "notes.md")
+    _fails("parse fix: the fix commit [0-9a-f]{12} touches notes.md besides rubric/judge.py")
+
+
+def test_fix_commit_refuses_a_merge(fixable):
+    helpers.git(fixable, "checkout", "-q", "-b", "side")
+    _write(fixable, "notes.md", "x\n")
+    helpers.commit(fixable, "side", "notes.md")
+    helpers.git(fixable, "checkout", "-q", "main")
+    helpers.git(fixable, "merge", "-q", "--no-ff", "--no-commit", "side")
+    _write(fixable, "rubric/judge.py", FIXED_JUDGE.read_text())
+    helpers.git(fixable, "add", "rubric/judge.py")
+    helpers.git(fixable, "commit", "-q", "-m", "merge with the fix")
+    _fails("parse fix: the commit touching rubric/judge.py, [0-9a-f]{12}, is a merge")
+
+
+@pytest.mark.parametrize("old, new, where", [
+    ("You are grading one run", "You are grading a run", "line 37 differs before"),
+    ("            max_tokens=4096,", "            max_tokens=4097,", r"line \d+ differs before"),
+    ("import json\n", "import json\nimport re\n", "line 29 differs before"),
+    ("        # A criterion the judge skipped", "        # A criterion the judge left out", r"line \d+ differs after"),
+], ids=["judge_system", "converse_argument", "import", "line_after"])
+def test_parse_fix_refuses_an_edit_outside_the_statement(fixable, old, new, where):
+    text = FIXED_JUDGE.read_text()
+    assert old in text
+    _fix(fixable, text.replace(old, new, 1))
+    _fails(f"parse fix: rubric/judge.py {where}")
+
+
+def test_parse_fix_refuses_a_provider_change(fixable):
+    _fix(fixable)
+    _write(fixable, "eval/provider.py", (fixable / "eval" / "provider.py").read_text() + "\n# later\n")
+    helpers.commit(fixable, "provider", "eval/provider.py")
+    _fails("parse fix: eval/provider.py changed after")
+
+
+@pytest.mark.parametrize("before_fix", [True, False], ids=["before_the_fix", "after_the_fix"])
+def test_parse_fix_refuses_a_run_source_change(fixable, before_fix):
+    det = fixable / "rubric" / "deterministic.py"
+
+    def change():
+        text = det.read_text()
+        assert "\nclass Run:\n" in text
+        _write(fixable, "rubric/deterministic.py", text.replace("\nclass Run:\n", "\nclass Run:  # changed\n", 1))
+        helpers.commit(fixable, "run", "rubric/deterministic.py")
+
+    if before_fix:
+        change()
+    _fix(fixable)
+    if not before_fix:
+        change()
+    _fails("parse fix: the Run class differs at")
+
+
+def test_parse_fix_refuses_an_extra_first_party_module(fixable, monkeypatch):
+    _fix(fixable)
+    extra = types.ModuleType("stub_first_party")
+    extra.__file__ = str(config.CEVAL_ROOT / "scorecard" / "store.py")
+    monkeypatch.setattr(judge_mod, "stub_first_party", extra, raising=False)
+    _fails(r"parse fix: judge_files\(\) is .*scorecard/store.py")
+
+
+def test_parse_fix_refuses_another_judge_model(fixable, monkeypatch):
+    _fix(fixable)
+    monkeypatch.setattr(config, "JUDGE", "claude-opus-5-5")
+    _fails("parse fix: config.JUDGE 'claude-opus-5-5' is not the frozen")
+
+
+# --- freeze --second (AC-6) ------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def first_finished(tmp_path_factory):
+    """A labelled repository whose first freeze is scored and agreed, still on `judge-heldout`."""
+    root = tmp_path_factory.mktemp("second") / "repo"
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(heldout, "ROOT", root)
+        mp.setattr(heldout, "JUDGE_ROOT", root)
+        helpers.stage(root, labelled=True)
+        helpers.finish_first(root)
+    return root
+
+
+@pytest.fixture
+def ready(first_finished, tmp_path, monkeypatch):
+    """`first_finished` merged, on `judge-verdicts-string` with the parse fix committed, not yet frozen."""
+    import shutil
+
+    root = tmp_path / "repo"
+    shutil.copytree(first_finished, root)
+    monkeypatch.setattr(heldout, "ROOT", root)
+    monkeypatch.setattr(heldout, "JUDGE_ROOT", root)
+    helpers.stage_second(root, monkeypatch, freeze=False)
+    return root
+
+
+SECOND_KEYS = {"freeze", "judge_sha", "judge_model", "files", "source", "frozen_at", "base_commit", "branch_base",
+               "first_freeze", "fix_commit", "fix_parent_sha", "ruling", "statement", "planned",
+               "in_sample_no_verdict", "no_verdict_ruling"}
+
+
+def test_freeze_second_writes_every_field(ready, capsys):
+    first = heldout.frozen()
+    assert helpers.cli().main(["freeze", "--second"]) == 0
+    printed = json.loads(capsys.readouterr().out)
+    record = json.loads((ready / heldout.FREEZE_2).read_text())
+    assert set(record) == SECOND_KEYS
+    assert printed == {k: record[k] for k in ("judge_sha", "judge_model", "files", "fix_commit")}
+    assert record["freeze"] == 2 and record["judge_model"] == "claude-sonnet-5-5"
+    assert record["judge_sha"] == heldout.judge_sha() != first["judge_sha"]
+    assert first["judge_sha"] == "b0ad73508a4196efee0dc9f763718dc579c1192277c1ed912a30d5ed99f9e779"
+    assert record["files"] == ["eval/provider.py", "rubric/judge.py"]
+    assert record["source"] == ["rubric.deterministic.Run"]
+    assert record["base_commit"] == helpers.git(ready, "rev-parse", "HEAD") == record["fix_commit"]
+    assert record["fix_commit"] == heldout.fix_commit()
+    assert record["fix_parent_sha"] == first["judge_sha"]
+    assert record["branch_base"] == helpers.git(ready, "merge-base", "main", "HEAD") == heldout.FIRST_MERGE
+    agreed = json.loads((ready / heldout.AGREEMENT).read_text())["judge_vs"]["consensus"]["agreement"]
+    assert record["first_freeze"] == {
+        "path": heldout.FREEZE, "commit": heldout.FIRST_FREEZE_COMMIT, "judge_sha": first["judge_sha"],
+        "agreement": heldout.AGREEMENT, "published_in": heldout.FIRST_MERGE,
+        "figure": f"{agreed['k']}/{agreed['n']}"}
+    assert record["ruling"] == heldout.SECOND_RULING
+    assert record["statement"] == heldout.STATEMENT
+    assert heldout.STATEMENT == ("This judge scores the same 32 held-out pairs once. Its figure is reported as "
+                                 "measured, whatever it is, beside 29/32 under judge sha b0ad73508a41, and is "
+                                 "never re-run.")
+    assert record["planned"] == {"calls": len(heldout.needed_calls()), "usd": "about 1.06-1.10"}
+    assert record["in_sample_no_verdict"] == 0 and record["no_verdict_ruling"] is None
+
+
+def _refuses(root, capsys, argv=("freeze", "--second"), match: str = "") -> str:
+    before = _files(root)
+    assert helpers.cli().main(list(argv)) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("refused: ") and match in err, err
+    assert _files(root) == before
+    return err
+
+
+def test_freeze_second_refuses_a_second_time(ready, capsys):
+    assert helpers.cli().main(["freeze", "--second"]) == 0
+    capsys.readouterr()
+    _refuses(ready, capsys, match="heldout-freeze-2.json exists")
+
+
+@pytest.mark.parametrize("name", ["heldout-freeze-3.json", "heldout-freeze-x.json"])
+def test_freeze_second_refuses_a_third_freeze_file(ready, capsys, name):
+    (ready / heldout.VALIDATION / name).write_text("{}\n")
+    _refuses(ready, capsys, match=f"{name} exists")
+
+
+def test_freeze_second_refuses_without_the_first_freeze(ready, capsys):
+    (ready / heldout.FREEZE).unlink()
+    _refuses(ready, capsys, match="heldout-freeze.json is missing")
+
+
+def test_freeze_second_refuses_another_model(ready, capsys, monkeypatch):
+    monkeypatch.setattr(config, "JUDGE", "claude-opus-5-5")
+    _refuses(ready, capsys, match="config.JUDGE is 'claude-opus-5-5'")
+
+
+def test_freeze_second_refuses_the_first_sha(ready, capsys, monkeypatch):
+    first = heldout.frozen()["judge_sha"]
+    monkeypatch.setattr(heldout, "judge_sha", lambda: first)
+    _refuses(ready, capsys, match="is the first freeze's")
+
+
+def test_freeze_second_refuses_a_second_judge_commit(ready, capsys):
+    judge = ready / "rubric" / "judge.py"
+    judge.write_text(judge.read_text().replace("raw = json.loads(raw)", "raw = json.loads(raw)  # again"))
+    helpers.commit(ready, "again", "rubric/judge.py")
+    _refuses(ready, capsys, match="2 commits after")
+
+
+def test_freeze_second_refuses_an_edit_outside_the_statement(ready, capsys):
+    prov = ready / "eval" / "provider.py"
+    prov.write_text(prov.read_text() + "\n# later\n")
+    helpers.commit(ready, "provider", "eval/provider.py")
+    _refuses(ready, capsys, match="eval/provider.py changed after")
+
+
+@pytest.mark.parametrize("rel", ["rubric/judge.py", "eval/provider.py", "rubric/deterministic.py"])
+def test_freeze_second_refuses_uncommitted_judge_bytes(ready, capsys, rel):
+    target = ready / rel
+    target.write_text(target.read_text() + "\n# not committed\n")
+    _refuses(ready, capsys, match="differs from HEAD")
+
+
+@pytest.mark.parametrize("rel", [heldout.JUDGE_LOG_2, heldout.CRASHES_2])
+def test_freeze_second_refuses_an_existing_second_log(ready, capsys, rel):
+    (ready / rel).write_text("")
+    _refuses(ready, capsys, match=f"{rel} exists before the second freeze")
+
+
+def test_freeze_second_refuses_a_branch_base_without_the_first_merge(ready, capsys):
+    helpers.git(ready, "branch", "-f", "main", f"{heldout.FIRST_MERGE}^1")
+    _refuses(ready, capsys, match="does not contain FIRST_MERGE")
+
+
+def test_freeze_second_refuses_without_the_first_agreement(ready, capsys):
+    (ready / heldout.AGREEMENT).unlink()
+    _refuses(ready, capsys, match="heldout-agreement.json is missing")
+
+
+def test_freeze_second_refuses_a_ruling(ready, capsys):
+    _refuses(ready, capsys, argv=("freeze", "--second", "--ruling", "x"), match="--ruling is for the first freeze")
+
+
+def test_freeze_second_leaves_plain_freeze_refusing(ready, capsys):
+    _refuses(ready, capsys, argv=("freeze",), match="heldout-freeze.json exists")
+    assert helpers.cli().main(["freeze", "--second"]) == 0
+    capsys.readouterr()
+    _refuses(ready, capsys, argv=("freeze",), match="heldout-freeze.json exists")
