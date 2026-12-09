@@ -1,0 +1,15 @@
+{
+  "judge_sha": "b0ad73508a4196efee0dc9f763718dc579c1192277c1ed912a30d5ed99f9e779",
+  "judge_model": "claude-sonnet-5-5",
+  "files": [
+    "eval/provider.py",
+    "rubric/judge.py"
+  ],
+  "source": [
+    "rubric.deterministic.Run"
+  ],
+  "frozen_at": "2026-12-09T01:34:48Z",
+  "base_commit": "57d3f426b563516c747f9a3b98bf901c237a7ea6",
+  "in_sample_no_verdict": 0,
+  "no_verdict_ruling": null
+}

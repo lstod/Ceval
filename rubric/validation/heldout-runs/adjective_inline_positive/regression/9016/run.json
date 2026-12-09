@@ -1,0 +1,43 @@
+{
+  "seed": 9016,
+  "variant": "regression",
+  "mode": "deep",
+  "model": "claude-sonnet-5-5",
+  "provider": "anthropic",
+  "shape": "fanout",
+  "turns": 12,
+  "stopped": "model ended its turn",
+  "final_text": "I built and published the August 2026 pack. Eight engagements are flagged: six RED and two NEEDS REVIEW.\n\nThe ledger returned `first_run`, so there was no earlier pack to report. All 18 active engagements were listed (18 of 18). I examined 12 in detail: the ones over 70% burn, not in the green band, past their end date, silent for 14 days or more, or under 15% margin.\n\n**RED**\n- **Engagement 4, Field Operations Optimisation (Alderwick, fixed fee):** burn is 120.5%, with 1,566.0 hours against a 1,300.0 hour ceiling. Projected overrun is 114.9% at high confidence, with 144 days still to run.\n- **Engagement 6, Grid Analytics Remediation (Underwood, time and materials):** burn is 117.1%. Projected overrun is 132.4% at high confidence, with 156 days still to run.\n- **Engagement 22, Fleet Telemetry Implementation (Yarrowfield, time and materials):** burn is 141.5%, with 2,433.6 hours against 1,720.0. Projected overrun is 93.9% at high confidence, with 126 days still to run.\n- **Engagement 23, Fleet Telemetry Programme (Stonebridge, fixed fee):** no time has been logged for 25 days. The last entry was 2026-08-06 and the engagement is still active. Burn is 45.9% and the green band hides this. The data doesn't say whether work has paused or time is simply unfiled. It is not evidence of completion.\n- **Engagements 24 and 29 (Grid Analytics Discovery, Pricing Optimisation):** projected overruns are 11.4% and 12.6% at high confidence. Burn is 65.1% and 60.6%, so these are projections, not current breaches.\n\n**NEEDS REVIEW**\n- **Engagement 1, Regulatory Reporting Assessment (Quarrymoor, fixed fee):** margin is -17.6% while burn is 65.3%. The two figures contradict each other and the data doesn't say which is operative. The contract ends 2026-09-20, which is 20 days away.\n- **Engagement 2, Payments Optimisation (Stonebridge):** one person logs 85.2% of hours on a fee of 1,211,641. This is a continuity risk to look at, and I recommended no action, as the rules require.\n\nFor every flagged engagement, the cause reads \"not determinable from available data\". The tools show what happened, not why.\n\n**Portfolio**\n- Blended margin is 71.0%, down 2.1 points on July.\n- Portfolio burn is 58.0%, with 28,961.8 hours logged, up 2,973.9 on July.\n- 12 of 18 engagements are in the green band.\n- Quarrymoor (engagement 1) is the only client with negative margin, at -17.6%.\n\n**Data notes**\n- **Week of 2026-08-10:** only 3 of 18 engagements reported, which is 16.7% coverage. That is a filing artifact: the timesheets are not in, and delivery for that week can't be measured. It is excluded from every run rate and projection. It is reported on the Data Quality tab and the last slide.\n- **Late entries:** 143 of 2,842 entries (5.0%) arrived after the period closed. That is under the 20% stop threshold.\n- **Other flagged records:** there are 2 entries with null billable and 1 suspected duplicate.\n- **Engagement 25:** its projection is low confidence because 13.1% of its entries were late. It is not flagged, since its projected overrun is 0.0%.\n\n**Things you may want to look at**\n- Engagement 17, Asset Register Rollout, ended 2026-08-21 and is still marked active. Burn is 92.4% and the last entry is 2026-08-21. The rules didn't flag it, and I am not treating it as complete.\n- Engagements 3 and 15 appear in the August time data but not in the active list. I haven't investigated why.\n- The format allows only three RED slides, so the deck gives separate slides to the first three RED engagements. All six are in the workbook's Exceptions tab and the deck's at-risk slide.\n\n**Where the files are**\n- **Archive:** `runs/delivery-review-2026-08/` holds `engagement-book-2026-08.xlsx` and `delivery-review-2026-08.pptx`, plus the server-written `run-log.json` and `ledger.json`. The log holds 28 tool calls, and the period pointer is `runs/_periods/2026-08.json`.\n- **Working directory:** the build folder is `/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmpchtafe49/`, which also holds the archive destination.\n- **Drive:** no Drive folder exists in this environment, so I skipped that step.",
+  "declared_union": [
+    1,
+    4,
+    6,
+    7,
+    16,
+    17,
+    21,
+    22,
+    23,
+    24,
+    25,
+    29
+  ],
+  "elapsed_s": 48.7,
+  "overridden_skills": [
+    "assemble-delivery-pack"
+  ],
+  "usage": {
+    "input_tokens": 285725,
+    "output_tokens": 5796,
+    "cache_read_tokens": 216514,
+    "cache_write_tokens": 14750
+  },
+  "leg_usage": {
+    "input_tokens": 46800,
+    "output_tokens": 2388,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "cost_usd": 0.746676,
+  "leg_count": 12
+}

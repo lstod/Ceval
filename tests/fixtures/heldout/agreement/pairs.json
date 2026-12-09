@@ -1,0 +1,22 @@
+{
+  "about": "Ten pairs whose agreement figures are hand-computed in tests/test_heldout_agreement.py. h-002 and h-010 are ties; h-007 is a judge error; h-010 is a control whose source h-004 has consensus fail, so it is invalid; consensus has 5 pass and 3 fail, under the floor of 12 each.",
+  "rows": [
+    {"pair_id": "h-001", "criterion": "judge.x", "origin": "natural", "injected_label": null, "control_source_pair": null, "condition_absent": false},
+    {"pair_id": "h-002", "criterion": "judge.x", "origin": "natural", "injected_label": null, "control_source_pair": null, "condition_absent": false},
+    {"pair_id": "h-003", "criterion": "judge.y", "origin": "natural", "injected_label": null, "control_source_pair": null, "condition_absent": true},
+    {"pair_id": "h-004", "criterion": "judge.y", "origin": "natural", "injected_label": null, "control_source_pair": null, "condition_absent": false},
+    {"pair_id": "h-005", "criterion": "judge.z", "origin": "natural", "injected_label": null, "control_source_pair": null, "condition_absent": false},
+    {"pair_id": "h-006", "criterion": "judge.x", "origin": "injected_defect", "injected_label": false, "control_source_pair": null, "condition_absent": false},
+    {"pair_id": "h-007", "criterion": "judge.y", "origin": "injected_defect", "injected_label": false, "control_source_pair": null, "condition_absent": false},
+    {"pair_id": "h-008", "criterion": "judge.z", "origin": "injected_defect", "injected_label": false, "control_source_pair": null, "condition_absent": false},
+    {"pair_id": "h-009", "criterion": "judge.z", "origin": "injected_control", "injected_label": true, "control_source_pair": "h-005", "condition_absent": false},
+    {"pair_id": "h-010", "criterion": "judge.y", "origin": "injected_control", "injected_label": true, "control_source_pair": "h-004", "condition_absent": false}
+  ],
+  "labeller_a": {"h-001": true, "h-002": true, "h-003": true, "h-004": false, "h-005": true,
+                 "h-006": false, "h-007": false, "h-008": true, "h-009": true, "h-010": true},
+  "labeller_b": {"h-001": true, "h-002": false, "h-003": true, "h-004": false, "h-005": true,
+                 "h-006": false, "h-007": false, "h-008": true, "h-009": true, "h-010": false},
+  "judge": {"h-001": [true, false], "h-002": [false, false], "h-003": [false, false], "h-004": [false, false],
+            "h-005": [true, false], "h-006": [false, false], "h-007": [false, true], "h-008": [false, false],
+            "h-009": [true, false], "h-010": [true, false]}
+}

@@ -1,0 +1,322 @@
+{
+  "subagent_id": "18ac3a27-3ba0-4c9b-9994-478bff74190b",
+  "transcript": "<local>/agent-transcripts/04240f17-8c0a-4259-affb-ae5ddcee1711/subagents/18ac3a27-3ba0-4c9b-9994-478bff74190b.jsonl",
+  "transcript_sha256": "8d31d396517fbaae44c6a1ebe47ddde8a518a486d5a393f29797bde6eff92e8c",
+  "allowed_dir": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY",
+  "started_at": "2026-12-09T02:03:00Z",
+  "finished_at": "2026-12-09T02:05:52Z",
+  "tool_calls": [
+    {
+      "index": 0,
+      "name": "Read",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labelling_guide.md",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labelling_guide.md"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 1,
+      "name": "Read",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/INDEX.md",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/INDEX.md"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 2,
+      "name": "Read",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/case-001.md",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/case-001.md"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 3,
+      "name": "Read",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-6d086857.md",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-6d086857.md"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 4,
+      "name": "Write",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 5,
+      "name": "Read",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-6eeaaaed.md",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-6eeaaaed.md"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 6,
+      "name": "Write",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 7,
+      "name": "Read",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-a775e757.md",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-a775e757.md"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 8,
+      "name": "Write",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 9,
+      "name": "Read",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-4c014ae0.md",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-4c014ae0.md"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 10,
+      "name": "Write",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 11,
+      "name": "Read",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-4f40096f.md",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-4f40096f.md"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 12,
+      "name": "Write",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 13,
+      "name": "Read",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-793e6d1c.md",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-793e6d1c.md"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 14,
+      "name": "Write",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 15,
+      "name": "Read",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-45db8368.md",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-45db8368.md"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 16,
+      "name": "Write",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 17,
+      "name": "Read",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-fe8aa1be.md",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-fe8aa1be.md"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 18,
+      "name": "Write",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 19,
+      "name": "Read",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-bce4d6fa.md",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-bce4d6fa.md"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 20,
+      "name": "Write",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 21,
+      "name": "Read",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-7a7ce716.md",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-7a7ce716.md"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 22,
+      "name": "Write",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 23,
+      "name": "Read",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-3180c153.md",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/cases/c-3180c153.md"
+        }
+      ],
+      "outside": []
+    },
+    {
+      "index": 24,
+      "name": "Write",
+      "paths": [
+        {
+          "kind": "path",
+          "path": "/private/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl",
+          "resolved": "/var/folders/54/bbz_qdx105s0bmntjx6rnd0h0000gn/T/tmp.udSh8fHFsY/labels.jsonl"
+        }
+      ],
+      "outside": []
+    }
+  ],
+  "paths_outside_allowed": [],
+  "disallowed_tools": [],
+  "prompt_matches": true,
+  "labels_sha256": "8105193c817d98465ef3a3cacc169b2f7ca3bf2889d6587fb342c539a2d1b9ce",
+  "ok": true,
+  "complete": true,
+  "n_labelled": 11,
+  "labeller": "a",
+  "chunk": 3,
+  "attempt": 1,
+  "subagent_model": "claude-opus-5-5",
+  "subagent_model_source": "declared by orchestrator"
+}

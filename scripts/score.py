@@ -29,11 +29,23 @@ from scorecard import report as report_mod, store  # noqa: E402
 
 def find_runs(args: argparse.Namespace) -> list[Path]:
     if args.run:
+        # A held-out source run is judged once, by scripts/heldout.py, after its labels are in.
+        # Scoring it here would put a judge verdict on a held-out seed before that, and its rows
+        # on the scorecard.
+        if (Path(args.run) / "HELDOUT").exists():
+            print(
+                f"refused: {args.run} is a held-out run (rubric/validation/heldout.jsonl); "
+                f"score it with scripts/heldout.py",
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
         return [Path(args.run)]
     # runs/<variant>/<mode>/<shape>/<model>/<seed>/
     out = []
     for path in sorted(config.RUNS_DIR.glob("*/*/*/*/*")):
         if not (path / "run.json").exists():
+            continue
+        if (path / "HELDOUT").exists():
             continue
         # `runs/_validation/` holds deliberately corrupted copies for judging the judge. They
         # sat at a shallower depth than real runs until shape was added to the path, and were

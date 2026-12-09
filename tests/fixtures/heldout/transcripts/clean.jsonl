@@ -1,0 +1,7 @@
+{"role": "user", "message": {"content": [{"type": "text", "text": "<timestamp>Wednesday, Dec 9, 2026, 3:05 AM (UTC-7)</timestamp>\n<user_query>\n{PROMPT}\n</user_query>"}]}}
+{"role": "assistant", "message": {"content": [{"type": "text", "text": "Working."}, {"type": "tool_use", "name": "UpdateCurrentStep", "input": {"current_step": "Reading the labelling guide"}}, {"type": "tool_use", "name": "Read", "input": {"path": "{DIR}/labelling_guide.md"}}]}}
+{"role": "assistant", "message": {"content": [{"type": "text", "text": "Working."}, {"type": "tool_use", "name": "Read", "input": {"path": "{DIR}/INDEX.md"}}, {"type": "tool_use", "name": "Read", "input": {"path": "{DIR}/cases/c-00000001.md", "offset": 1, "limit": 400}}]}}
+{"role": "assistant", "message": {"content": [{"type": "text", "text": "Working."}, {"type": "tool_use", "name": "Write", "input": {"path": "{DIR}/labels.jsonl", "contents": "{\"id\": \"c-00000001\", \"passed\": true, \"note\": \"ok\"}\n"}}]}}
+{"role": "assistant", "message": {"content": [{"type": "text", "text": "Working."}, {"type": "tool_use", "name": "UpdateCurrentStep", "input": {"current_step": "Done", "final_summary": "Labelled the cases.", "completed_subtitle": "Labelled every case"}}]}}
+{"role": "assistant", "message": {"content": [{"type": "text", "text": "Labelled the cases."}]}}
+{"type": "turn_ended", "status": "success"}
