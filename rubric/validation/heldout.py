@@ -1935,6 +1935,174 @@ def check_scores() -> None:
             raise CheckFailed(f"scores: {SCORES} line {n} scores held-out seed {json.loads(line)['seed']}")
 
 
+VALIDATION_HEADING = "### Validating the judge"
+COST_HEADING = "## Cost"
+FUTURE_HEADING = "### A held-out set for the judge"
+README_PHRASES = (
+    "out-of-sample",
+    "Wilson 95%",
+    "the intervals are wide",
+    "same model family",
+    "one-off, tied to judge sha",
+    "the fail class leans on injected defects",
+    "natural pairs",
+)
+
+
+def _pct(x: float) -> str:
+    return f"{round(x * 100)}%"
+
+
+def _interval(m: dict[str, Any]) -> str:
+    if m["wilson95"] is None:
+        return "no interval"
+    lo, hi = m["wilson95"]
+    return f"Wilson 95% {round(lo * 100)}-{_pct(hi)}"
+
+
+def _cell(m: dict[str, Any]) -> str:
+    rate = "n/a" if m["rate"] is None else _pct(m["rate"])
+    return f"{m['k']}/{m['n']} ({rate}, {_interval(m)})"
+
+
+def heldout_row(result: dict[str, Any]) -> str:
+    """The out-of-sample row of the README's and rubric.md's validation tables, from the JSON."""
+    c = result["judge_vs"]["consensus"]
+    a, sens, spec = c["agreement"], c["sensitivity"], c["specificity"]
+    rate = "n/a" if a["rate"] is None else _pct(a["rate"])
+    return (
+        f"| Sonnet 5.5 | {rate} ({a['k']}/{a['n']}; {_interval(a)}) "
+        f"| {sens['k']}/{sens['n']} fails caught ({_interval(sens)}) "
+        f"| {spec['k']}/{spec['n']} passes left alone ({_interval(spec)}) "
+        f"| out-of-sample: n={c['n']} held-out pairs against labeller consensus, judge sha {result['judge']['sha'][:12]} |"
+    )
+
+
+def evidence_table(result: dict[str, Any]) -> str:
+    """The result table of docs/evidence/step-6-judge-heldout.md, from the JSON."""
+    ab = result["labellers"]["a_vs_b"]
+    ab_m = {"k": ab["agree"], "n": ab["n"], "rate": ab["rate"], "wilson95": ab["wilson95"]}
+
+    def kappa_cell(k: float | None) -> str:
+        return "n/a" if k is None else f"{k}"
+
+    lines = [
+        "| comparison | n | agreement | sensitivity | specificity | kappa |",
+        "|---|---|---|---|---|---|",
+        f"| labeller a vs labeller b | {ab['n']} | {_cell(ab_m)} | - | - | {kappa_cell(ab['kappa'])} |",
+    ]
+    rows = [("judge vs consensus (headline)", result["judge_vs"]["consensus"]),
+            ("judge vs labeller a", result["judge_vs"]["labeller_a"]),
+            ("judge vs labeller b", result["judge_vs"]["labeller_b"]),
+            ("judge vs injected labels", result["judge_vs"]["injected"]),
+            ("natural pairs", result["splits"]["natural"]),
+            ("injected defects", result["splits"]["injected_defect"]),
+            ("injected controls", result["splits"]["injected_control"]),
+            ("excluding condition-absent pairs", result["splits"]["excluding_condition_absent"])]
+    for name, v in rows:
+        lines.append(f"| {name} | {v['n']} | {_cell(v['agreement'])} | {_cell(v['sensitivity'])} "
+                     f"| {_cell(v['specificity'])} | {kappa_cell(v['kappa'])} |")
+    return "\n".join(lines) + "\n"
+
+
+def _read_text(rel: str, check: str) -> str:
+    if not path(rel).exists():
+        raise CheckFailed(f"{check}: {rel} does not exist")
+    return path(rel).read_text()
+
+
+def _section(text: str, heading: str) -> str | None:
+    """The lines under `heading`, up to the next heading of the same or a higher level."""
+    lines = text.splitlines()
+    if heading not in lines:
+        return None
+    level = len(heading.split(" ", 1)[0])
+    out = []
+    for line in lines[lines.index(heading) + 1:]:
+        if re.match(rf"#{{1,{level}}} ", line):
+            break
+        out.append(line)
+    return "\n".join(out)
+
+
+def _table_rows(section: str) -> list[str]:
+    """The data rows of the first table in `section`."""
+    lines = section.splitlines()
+    start = next((i for i, line in enumerate(lines) if line.startswith("|")), None)
+    if start is None:
+        return []
+    table = []
+    for line in lines[start:]:
+        if not line.startswith("|"):
+            break
+        table.append(line)
+    return table[2:]
+
+
+def _costs(result: dict[str, Any]) -> list[tuple[str, float]]:
+    c = result["cost"]
+    return [("deep runs", c["deep_runs_usd"]), ("held-out judge", c["judge_usd"]),
+            ("labellers (estimate)", c["labellers"]["estimated_usd_lower_bound"])]
+
+
+def _check_conditionals(result: dict[str, Any], whole: str, scope: str, rel: str, check: str) -> None:
+    """Each conditional sentence is in `scope` when the JSON calls for it, and nowhere in `whole` otherwise."""
+    floor = result["consensus"]["class_floor_met"]
+    for sentence, wanted in ((FLOOR_NOT_MET, not (floor["pass"] and floor["fail"])),
+                             (AGREEMENT_LOW, bool(result["labellers"]["agreement_low"]))):
+        if wanted and sentence not in scope:
+            raise CheckFailed(f"{check}: {rel} lacks {sentence!r}, which {AGREEMENT} calls for")
+        if not wanted and sentence in whole:
+            raise CheckFailed(f"{check}: {rel} says {sentence!r}, which {AGREEMENT} does not support")
+
+
+def check_readme() -> None:
+    """AC-24 over README.md and rubric/rubric.md. Returns None; raises CheckFailed on the first violation."""
+    result = _read_json(AGREEMENT, "readme")
+    readme = _read_text(README, "readme")
+    section = _section(readme, VALIDATION_HEADING)
+    if section is None:
+        raise CheckFailed(f"readme: {README} has no {VALIDATION_HEADING!r} section")
+    for phrase in README_PHRASES:
+        if phrase not in section:
+            raise CheckFailed(f"readme: the judge-validation section lacks {phrase!r}")
+    _check_conditionals(result, readme, section, README, "readme")
+    if FUTURE_HEADING in readme.splitlines():
+        raise CheckFailed(f"readme: {README} still has {FUTURE_HEADING!r}")
+
+    row = heldout_row(result)
+    rows = _table_rows(section)
+    if len(rows) != 3:
+        raise CheckFailed(f"readme: the validation table has {len(rows)} rows, not 3")
+    if row not in rows:
+        raise CheckFailed(f"readme: no validation table row equals {AGREEMENT}: {row}")
+    if sum("in-sample" in r for r in rows if r != row) != 2:
+        raise CheckFailed("readme: the validation table's other two rows are not the in-sample rows")
+    if row not in _read_text(RUBRIC_MD, "readme").splitlines():
+        raise CheckFailed(f"readme: no {RUBRIC_MD} row equals {AGREEMENT}: {row}")
+
+    cost = _section(readme, COST_HEADING)
+    if cost is None:
+        raise CheckFailed(f"readme: {README} has no {COST_HEADING!r} section")
+    for name, usd in _costs(result):
+        if "%.2f" % usd not in cost:
+            raise CheckFailed(f"readme: the cost section lacks the {name} cost {'%.2f' % usd}")
+
+
+def check_evidence() -> None:
+    """AC-25's checked parts of the evidence file. Returns None; raises CheckFailed on the first violation."""
+    result = _read_json(AGREEMENT, "evidence")
+    text = _read_text(EVIDENCE, "evidence")
+    if evidence_table(result) not in text:
+        raise CheckFailed(f"evidence: {EVIDENCE} has no result table equal to {AGREEMENT}")
+    _check_conditionals(result, text, text, EVIDENCE, "evidence")
+    if MODEL_DECLARED not in text:
+        raise CheckFailed(f"evidence: {EVIDENCE} lacks {MODEL_DECLARED!r}")
+    for name, usd in _costs(result):
+        if "%.2f" % usd not in text:
+            raise CheckFailed(f"evidence: {EVIDENCE} lacks the {name} cost {'%.2f' % usd}")
+
+
 def verify() -> dict[str, Any]:
     """Every integrity and ordering check of AC-20, in order. Raises CheckFailed on the first violation."""
     base, freeze_c, build_c = check_commits()
@@ -1955,4 +2123,6 @@ def verify() -> dict[str, Any]:
     check_paths(base)
     check_home()
     check_scores()
+    check_readme()
+    check_evidence()
     return {"ok": True, "base": base, "freeze_commit": freeze_c, "build_commit": build_c}
