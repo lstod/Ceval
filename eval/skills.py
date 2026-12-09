@@ -74,13 +74,32 @@ def variant_skill_text(variant: str, name: str) -> str:
     return skill_text(name)
 
 
+SELF_CHECK = "house-format/assets/self-check.md"
+
+
+def variant_self_check_text(variant: str) -> str:
+    """The self-check, from the variant's overlay if it has one, otherwise from BizData.
+
+    It is the fourth file in the system prompt, so a Skill pull request that edits only the
+    checklist changes what the model is told. The skill gate overlays the head's copy of it
+    beside the three SKILL.md files; without this, that edit would run as the base's text.
+    """
+    override = config.VARIANTS_DIR / variant / SELF_CHECK
+    if override.exists():
+        return override.read_text()
+    return self_check_text()
+
+
 def overridden(variant: str) -> list[str]:
-    """Which Skills this variant replaces. Recorded with every run."""
-    return [
+    """Which Skills, and the self-check, this variant replaces. Recorded with every run."""
+    names = [
         name
         for name in SKILLS
         if (config.VARIANTS_DIR / variant / name / "SKILL.md").exists()
     ]
+    if (config.VARIANTS_DIR / variant / SELF_CHECK).exists():
+        names.append(SELF_CHECK)
+    return names
 
 
 def system_prompt(variant: str = "baseline") -> str:
@@ -88,9 +107,7 @@ def system_prompt(variant: str = "baseline") -> str:
     parts = [ENVIRONMENT_NOTE]
     for name in SKILLS:
         parts.append(f"# Skill: {name}\n\n{variant_skill_text(variant, name)}")
-    parts.append(
-        "# Skill asset: house-format/assets/self-check.md\n\n" + self_check_text()
-    )
+    parts.append(f"# Skill asset: {SELF_CHECK}\n\n" + variant_self_check_text(variant))
     return "\n\n---\n\n".join(parts)
 
 
