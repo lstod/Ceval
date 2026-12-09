@@ -29,6 +29,7 @@ import re
 import subprocess
 import sys
 import types
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from statistics import NormalDist
@@ -37,6 +38,9 @@ from typing import Any
 from eval import config
 
 ROOT = config.CEVAL_ROOT
+# Where the judge's files are hashed from. The same as ROOT in the real repository; tests point
+# both at a temporary repository that commits its own copies of the judge files.
+JUDGE_ROOT = config.CEVAL_ROOT
 
 VALIDATION = "rubric/validation"
 FREEZE = f"{VALIDATION}/heldout-freeze.json"
@@ -49,7 +53,12 @@ COPIES = f"{VALIDATION}/heldout-runs"
 BLIND = f"{VALIDATION}/heldout-blind"
 LABELS = f"{VALIDATION}/heldout-labels"
 JUDGE_LOG = f"{VALIDATION}/heldout-judge.jsonl"
+CRASHES = f"{VALIDATION}/heldout-judge-crashes.jsonl"
 AGREEMENT = f"{VALIDATION}/heldout-agreement.json"
+FREEZE_2 = f"{VALIDATION}/heldout-freeze-2.json"
+JUDGE_LOG_2 = f"{VALIDATION}/heldout-judge-2.jsonl"
+CRASHES_2 = f"{VALIDATION}/heldout-judge-crashes-2.jsonl"
+AGREEMENT_2 = f"{VALIDATION}/heldout-agreement-2.json"
 SCORES = "scorecard/scores.jsonl"
 README = "README.md"
 RUBRIC_MD = "rubric/rubric.md"
@@ -69,6 +78,30 @@ MARKER_TEXT = (
 )
 
 TS_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+
+
+@dataclass(frozen=True)
+class Freeze:
+    """One of the two named freezes of this set and the files it owns. The set, its sha256, the
+    build, the blind kit and the labels are shared; a third freeze is refused, not supported."""
+
+    n: int
+    freeze: str
+    judge_log: str
+    crashes: str
+    agreement: str
+
+
+FIRST = Freeze(1, FREEZE, JUDGE_LOG, CRASHES, AGREEMENT)
+SECOND = Freeze(2, FREEZE_2, JUDGE_LOG_2, CRASHES_2, AGREEMENT_2)
+
+# The judge-heldout branch, fixed by commit. `git merge-base main HEAD` is HEAD itself once that
+# branch is merged, which left every first-freeze range empty, so the first freeze's checks are
+# anchored here instead. Tests patch these to commits of their temporary repositories.
+FIRST_BASE = "b8429a759ed9ff42adb4cf62d328e541f309e61d"
+FIRST_TIP = "b2bcc1e883051729515e95d19ad4b220c6c5f84f"
+FIRST_MERGE = "efd31fc571239efb222069255865c912c3737120"
+FIRST_FREEZE_COMMIT = "31fadc360710fe8f68a975d943ffb20921d91c50"
 
 
 class Refused(Exception):
@@ -154,7 +187,7 @@ def judge_files() -> dict[str, Path]:
         rel = file.relative_to(root).as_posix()
         if rel == "eval/config.py":
             continue
-        out[rel] = file
+        out[rel] = JUDGE_ROOT / rel
     return dict(sorted(out.items()))
 
 
@@ -169,10 +202,45 @@ def judge_doc() -> dict[str, Any]:
     }
 
 
-def judge_sha() -> str:
-    doc = judge_doc()
+def _doc_sha(doc: dict[str, Any]) -> str:
     text = json.dumps(doc, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return sha256_bytes(text.encode("utf-8"))
+
+
+def judge_sha() -> str:
+    return _doc_sha(judge_doc())
+
+
+def class_source(text: str, name: str) -> str | None:
+    """Top-level class `name` in `text`, as `inspect.getsource` gives it: from its first decorator
+    (or the `class` line) to the end of its block, by the same `inspect.getblock`."""
+    import ast
+
+    lines = text.splitlines(keepends=True)
+    for node in ast.parse(text).body:
+        if isinstance(node, ast.ClassDef) and node.name == name:
+            start = min([node.lineno] + [d.lineno for d in node.decorator_list]) - 1
+            return "".join(inspect.getblock(lines[start:]))
+    return None
+
+
+def judge_sha_at(commit: str, record: dict[str, Any]) -> str:
+    """The judge sha of `record`'s files, the `Run` class and model, from the bytes committed at
+    `commit` rather than the working tree, so a past sha can be recomputed after the judge moved."""
+    files: dict[str, str] = {}
+    for rel in record["files"]:
+        data = _git_bytes("show", f"{commit}:{rel}")
+        if data is None:
+            raise CheckFailed(f"judge: {rel} is not committed at {commit[:12]}")
+        files[rel] = sha256_bytes(data)
+    source = _git_bytes("show", f"{commit}:rubric/deterministic.py")
+    run = class_source(source.decode("utf-8"), "Run") if source is not None else None
+    if run is None:
+        raise CheckFailed(f"judge: rubric/deterministic.py at {commit[:12]} has no class Run")
+    return _doc_sha({"schema": 2, "judge_model": record["judge_model"], "files": files,
+                     "source": {"rubric.deterministic.Run": run}})
+
+
 
 
 def freeze(ruling: str | None = None) -> dict[str, Any]:
@@ -215,23 +283,28 @@ def freeze(ruling: str | None = None) -> dict[str, Any]:
     return {"judge_sha": sha, "judge_model": record["judge_model"], "files": record["files"]}
 
 
-def frozen() -> dict[str, Any]:
-    target = path(FREEZE)
+def frozen(which: Freeze = FIRST) -> dict[str, Any]:
+    target = path(which.freeze)
     if not target.exists():
-        raise Refused(f"{FREEZE} does not exist; run freeze first")
+        raise Refused(f"{which.freeze} does not exist; run freeze first")
     return json.loads(target.read_text())
 
 
-def freeze_gate() -> dict[str, Any]:
-    record = frozen()
+def freeze_gate(which: Freeze = FIRST, *, compare_sha: bool = True) -> dict[str, Any]:
+    """`which`'s record, refusing a moved judge or missing verdicts with no ruling.
+
+    `verify` passes `compare_sha=False` for the first freeze once the judge has a parse fix: it
+    compares the first sha at the fix's parent from committed bytes instead (step 2).
+    """
+    record = frozen(which)
     current = judge_sha()
-    if current != record["judge_sha"]:
+    if compare_sha and current != record["judge_sha"]:
         raise Refused(
             f"judge sha {current} differs from frozen {record['judge_sha']}; the held-out set "
             f"measures the frozen judge only"
         )
     if record.get("in_sample_no_verdict", 0) > 0 and not record.get("no_verdict_ruling"):
-        raise Refused(f"{FREEZE} records in-sample missing verdicts and no ruling")
+        raise Refused(f"{which.freeze} records in-sample missing verdicts and no ruling")
     return record
 
 
@@ -1376,10 +1449,10 @@ def check_label_timing() -> None:
 NO_VERDICT = "the judge returned no verdict for this criterion"
 
 
-def read_judge_log() -> list[dict[str, Any]]:
-    if not path(JUDGE_LOG).exists():
+def read_judge_log(which: Freeze = FIRST) -> list[dict[str, Any]]:
+    if not path(which.judge_log).exists():
         return []
-    return [json.loads(line) for line in path(JUDGE_LOG).read_text().splitlines() if line.strip()]
+    return [json.loads(line) for line in path(which.judge_log).read_text().splitlines() if line.strip()]
 
 
 def score(provider_name: str | None = None) -> dict[str, Any]:
@@ -1461,7 +1534,6 @@ def score(provider_name: str | None = None) -> dict[str, Any]:
 
 # --- judge crashes ------------------------------------------------------------------------------
 
-CRASHES = f"{VALIDATION}/heldout-judge-crashes.jsonl"
 CRASHED_REASON = "the judge call crashed twice; counted as a judge error"
 CRASH_CAVEAT = "judge crashed on"
 SCORE_NO_CRASH_PATH = "scripts/score.py --judge has no crash path: the same reply stops a scoring run"
@@ -1480,16 +1552,16 @@ def needed_calls() -> dict[tuple[str, str], list[dict[str, Any]]]:
     return wanted
 
 
-def read_crashes() -> list[dict[str, Any]]:
-    target = path(CRASHES)
+def read_crashes(which: Freeze = FIRST) -> list[dict[str, Any]]:
+    target = path(which.crashes)
     if not target.exists():
         return []
     return [json.loads(line) for line in target.read_text().splitlines() if line.strip()]
 
 
-def crash_counts() -> dict[tuple[str, str], int]:
+def crash_counts(which: Freeze = FIRST) -> dict[tuple[str, str], int]:
     out: dict[tuple[str, str], int] = {}
-    for c in read_crashes():
+    for c in read_crashes(which):
         out[(c["run"], c["batch"])] = out.get((c["run"], c["batch"]), 0) + 1
     return out
 
@@ -1558,9 +1630,11 @@ def crash_record(run: str, batch: str, rows: list[dict[str, Any]], frozen_sha: s
     }
 
 
-def crashed_row(run: str, batch: str, rows: list[dict[str, Any]], frozen_sha: str) -> dict[str, Any]:
-    """The judge-log row of a call that crashed twice: every pair a judge error, nothing billed here."""
-    return {
+def crashed_row(run: str, batch: str, rows: list[dict[str, Any]], frozen_sha: str,
+                which: Freeze = FIRST) -> dict[str, Any]:
+    """The judge-log row of a call that crashed twice: every pair a judge error, nothing billed here.
+    The second freeze's rows all carry `tool_input`, null on a crashed row."""
+    row = {
         "run": run,
         "batch": batch,
         "judge_sha": frozen_sha,
@@ -1575,6 +1649,9 @@ def crashed_row(run: str, batch: str, rows: list[dict[str, Any]], frozen_sha: st
             for r in sorted(rows, key=lambda r: r["pair_id"])
         ],
     }
+    if which is SECOND:
+        row["tool_input"] = None
+    return row
 
 
 def backfill_crash(run: str, batch: str, error: str, where: str, crashed_at: str) -> dict[str, Any]:
@@ -1613,11 +1690,12 @@ def backfill_crash(run: str, batch: str, error: str, where: str, crashed_at: str
     return record
 
 
-def check_crashes() -> None:
-    """AC-20's crash rules over both judge logs. Returns None; raises CheckFailed on the first violation."""
-    frozen_sha = frozen()["judge_sha"]
+def check_crashes(which: Freeze = FIRST) -> None:
+    """AC-20's crash rules over `which`'s judge log and crash log. Returns None; raises CheckFailed
+    on the first violation. The second freeze allows no backfilled record at all."""
+    frozen_sha = frozen(which)["judge_sha"]
     wanted = needed_calls()
-    crashes = read_crashes()
+    crashes = read_crashes(which)
     finished = [r.get("finished_at") for r in effective_attempts().values()]
     last = max(_when(f) for f in finished) if finished and all(finished) else None
     by_key: dict[tuple[str, str], list[dict[str, Any]]] = {}
@@ -1635,9 +1713,11 @@ def check_crashes() -> None:
         by_key.setdefault(key, []).append(c)
     if sum(bool(c.get("backfilled")) for c in crashes) > 1:
         raise CheckFailed("crashes: more than one record is backfilled")
+    if which is SECOND and any(c.get("backfilled") for c in crashes):
+        raise CheckFailed(f"crashes: {which.crashes} has a backfilled record")
 
     rows_by_key: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for r in read_judge_log():
+    for r in read_judge_log(which):
         rows_by_key.setdefault((r["run"], r["batch"]), []).append(r)
     for key, records in sorted(by_key.items()):
         at = f"crashes: {key[0]} {key[1]}"
@@ -1653,7 +1733,7 @@ def check_crashes() -> None:
         if len(records) == 1 and "crashed" in row:
             raise CheckFailed(f"{at} crashed once but has a crashed row")
         if len(records) == 2:
-            expected = crashed_row(key[0], key[1], wanted[key], frozen_sha)
+            expected = crashed_row(key[0], key[1], wanted[key], frozen_sha, which)
             expected["scored_at"] = row.get("scored_at")
             if row != expected:
                 raise CheckFailed(f"{at} crashed twice but its row is not the crashed row of Format")
@@ -1661,10 +1741,10 @@ def check_crashes() -> None:
         if any("crashed" in r for r in rows) and len(by_key.get(key, [])) != 2:
             raise CheckFailed(f"crashes: {key[0]} {key[1]} has a crashed row without two crash records")
 
-    for c in _log(CRASHES):
+    for c in _log(which.crashes):
         touched = _git("show", "--name-only", "--format=", c).stdout.split()
-        if JUDGE_LOG not in touched:
-            raise CheckFailed(f"crashes: commit {c[:12]} touches {CRASHES} but not {JUDGE_LOG}")
+        if which.judge_log not in touched:
+            raise CheckFailed(f"crashes: commit {c[:12]} touches {which.crashes} but not {which.judge_log}")
 
 
 # --- agreement ------------------------------------------------------------------------------------
@@ -1871,13 +1951,15 @@ def crash_caveat(jc: dict[str, Any]) -> str:
     )
 
 
-def agreement_inputs() -> tuple[list[dict[str, Any]], dict[str, bool], dict[str, bool],
-                                dict[str, tuple[bool, bool]], list[dict[str, Any]], list[dict[str, Any]]]:
-    """(rows, labeller a, labeller b, judged, judge log, crash records), refusing anything `agree` must not read."""
-    frozen_sha = frozen()["judge_sha"]
-    log = read_judge_log()
-    crashes = read_crashes()
-    for name, items in ((JUDGE_LOG, log), (CRASHES, crashes)):
+def agreement_inputs(which: Freeze = FIRST) -> tuple[list[dict[str, Any]], dict[str, bool], dict[str, bool],
+                                                     dict[str, tuple[bool, bool]], list[dict[str, Any]],
+                                                     list[dict[str, Any]]]:
+    """(rows, labeller a, labeller b, judged, judge log, crash records) for `which`, refusing anything
+    `agree` must not read."""
+    frozen_sha = frozen(which)["judge_sha"]
+    log = read_judge_log(which)
+    crashes = read_crashes(which)
+    for name, items in ((which.judge_log, log), (which.crashes, crashes)):
         for row in items:
             if row.get("judge_sha") != frozen_sha:
                 raise Refused(f"{name} has a call by judge sha {row.get('judge_sha')}, not the frozen {frozen_sha}")
@@ -1891,11 +1973,11 @@ def agreement_inputs() -> tuple[list[dict[str, Any]], dict[str, bool], dict[str,
     for call in log:
         for v in call["verdicts"]:
             if v["pair_id"] in judged:
-                raise Refused(f"{JUDGE_LOG} judges {v['pair_id']} twice")
+                raise Refused(f"{which.judge_log} judges {v['pair_id']} twice")
             judged[v["pair_id"]] = (bool(v["passed"]), bool(v["judge_error"]))
     missing = [r["pair_id"] for r in rows if r["pair_id"] not in judged]
     if missing:
-        raise Refused(f"{JUDGE_LOG} has no verdict for {len(missing)} pairs ({missing[0]} first); run score")
+        raise Refused(f"{which.judge_log} has no verdict for {len(missing)} pairs ({missing[0]} first); run score")
 
     pair_of = {r["blind_id"]: r["pair_id"] for r in rows}
     labels: dict[str, dict[str, bool]] = {x: {} for x in LABELLERS}
@@ -1915,10 +1997,10 @@ def agree() -> dict[str, Any]:
             "agreement_low": result["labellers"]["agreement_low"], "cost": result["cost"]}
 
 
-def agreement_result(record: dict[str, Any]) -> dict[str, Any]:
-    """The whole of heldout-agreement.json for the freeze `record`, computed from the committed files."""
+def agreement_result(record: dict[str, Any], which: Freeze = FIRST) -> dict[str, Any]:
+    """The whole of `which`'s agreement file for the freeze `record`, computed from the committed files."""
     frozen_sha = record["judge_sha"]
-    rows, a, b, judged, log, crashes = agreement_inputs()
+    rows, a, b, judged, log, crashes = agreement_inputs(which)
     figures = agreement_figures(rows, a, b, judged)
     figures["judge_crashes"] = crash_figures(rows, a, b, judged, log, crashes)
 
@@ -1943,7 +2025,7 @@ def agreement_result(record: dict[str, Any]) -> dict[str, Any]:
                   "current_sha_matches": judge_sha() == frozen_sha},
         "set": {
             "path": SET, "sha256": sha256_bytes(data), "pairs": len(rows),
-            "freeze_commit": resolve(FREEZE), "build_commit": resolve(SHA),
+            "freeze_commit": resolve(which.freeze), "build_commit": resolve(SHA),
             "by_origin": _counts(rows, "origin"),
             "by_construct_class": _counts(rows, "construct_class"),
             "by_criterion": _counts(rows, "criterion"),
@@ -2171,12 +2253,12 @@ def check_no_change(build_c: str) -> None:
     check_kit_sha()
 
 
-def check_scored_after_labels() -> None:
+def check_scored_after_labels(which: Freeze = FIRST) -> None:
     finished = [r.get("finished_at") for r in effective_attempts().values()]
     if not finished or not all(finished):
         raise CheckFailed("scored: an effective audit has no finished_at")
     last = max(_when(f) for f in finished)
-    for row in read_judge_log():
+    for row in read_judge_log(which):
         if _when(row["scored_at"]) <= last:
             raise CheckFailed(f"scored: {row['run']} {row['batch']} scored at {row['scored_at']}, not after "
                               f"the last effective audit finished ({last.strftime(TS_FORMAT)})")
@@ -2251,16 +2333,27 @@ def _cell(m: dict[str, Any]) -> str:
     return f"{m['k']}/{m['n']} ({rate}, {_interval(m)})"
 
 
-def heldout_row(result: dict[str, Any]) -> str:
-    """The out-of-sample row of the README's and rubric.md's validation tables, from the JSON."""
+# The status cell of the second out-of-sample row, filled from its agreement file.
+SECOND_STATUS = ("out-of-sample: re-scored once on the same {pairs} held-out pairs after a parse fix, n={n} "
+                 "against labeller consensus, judge sha {sha12}")
+
+
+def heldout_row(result: dict[str, Any], status: str | None = None) -> str:
+    """An out-of-sample row of the README's and rubric.md's validation tables, from an agreement
+    file. With no `status`, the first freeze's row, byte for byte; else `status` filled in."""
     c = result["judge_vs"]["consensus"]
     a, sens, spec = c["agreement"], c["sensitivity"], c["specificity"]
     rate = "n/a" if a["rate"] is None else _pct(a["rate"])
+    sha12 = result["judge"]["sha"][:12]
+    if status is None:
+        cell = f"out-of-sample: n={c['n']} held-out pairs against labeller consensus, judge sha {sha12}"
+    else:
+        cell = status.format(pairs=result["set"]["pairs"], n=c["n"], sha12=sha12)
     return (
         f"| Sonnet 5.5 | {rate} ({a['k']}/{a['n']}; {_interval(a)}) "
         f"| {sens['k']}/{sens['n']} fails caught ({_interval(sens)}) "
         f"| {spec['k']}/{spec['n']} passes left alone ({_interval(spec)}) "
-        f"| out-of-sample: n={c['n']} held-out pairs against labeller consensus, judge sha {result['judge']['sha'][:12]} |"
+        f"| {cell} |"
     )
 
 
@@ -2396,15 +2489,15 @@ def check_evidence() -> None:
             raise CheckFailed(f"evidence: {EVIDENCE} lacks the {name} cost {'%.2f' % usd}")
 
 
-def check_judge_crashes_json() -> None:
-    """`heldout-agreement.json`'s `judge_crashes` equals its recomputation from the logs and labels."""
-    recorded = _read_json(AGREEMENT, "judge_crashes").get("judge_crashes")
+def check_judge_crashes_json(which: Freeze = FIRST) -> None:
+    """`which`'s agreement file's `judge_crashes` equals its recomputation from the logs and labels."""
+    recorded = _read_json(which.agreement, "judge_crashes").get("judge_crashes")
     try:
-        recomputed = crash_figures(*agreement_inputs())
+        recomputed = crash_figures(*agreement_inputs(which))
     except Refused as exc:
         raise CheckFailed(f"judge_crashes: {exc}") from exc
     if recorded != recomputed:
-        raise CheckFailed(f"judge_crashes: {AGREEMENT} judge_crashes differs from its recomputation from the logs")
+        raise CheckFailed(f"judge_crashes: {which.agreement} judge_crashes differs from its recomputation from the logs")
 
 
 def _first_difference(stored: Any, fresh: Any, at: str) -> str | None:
@@ -2426,22 +2519,23 @@ def _first_difference(stored: Any, fresh: Any, at: str) -> str | None:
     return None if stored == fresh else at
 
 
-def check_figures_json() -> None:
-    """Every stored figure of `heldout-agreement.json` (all but `computed_at`) equals its
+def check_figures_json(which: Freeze = FIRST) -> None:
+    """Every stored figure of `which`'s agreement file (all but `computed_at`) equals its
     recomputation from the committed set, labels, judge logs, audits and build record."""
-    stored = _read_json(AGREEMENT, "figures")
+    rel = which.agreement
+    stored = _read_json(rel, "figures")
     try:
-        fresh = json.loads(json.dumps(agreement_result(frozen())))
+        fresh = json.loads(json.dumps(agreement_result(frozen(which), which)))
     except Refused as exc:
         raise CheckFailed(f"figures: {exc}") from exc
     for key in sorted(set(stored) | set(fresh)):
         if key == "computed_at":
             continue
         if key not in stored or key not in fresh:
-            raise CheckFailed(f"figures: {AGREEMENT} key {key} is {'missing' if key not in stored else 'not in Format'}")
+            raise CheckFailed(f"figures: {rel} key {key} is {'missing' if key not in stored else 'not in Format'}")
         found = _first_difference(stored[key], fresh[key], key)
         if found:
-            raise CheckFailed(f"figures: {AGREEMENT} {found} differs from its recomputation from the committed files")
+            raise CheckFailed(f"figures: {rel} {found} differs from its recomputation from the committed files")
 
 
 def verify() -> dict[str, Any]:

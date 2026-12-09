@@ -183,6 +183,59 @@ def test_verify_passes(repo, capsys):
     assert out["build_commit"] == heldout.resolve(heldout.SHA)
 
 
+# --- the first freeze's anchors, on the real history (AC-11) ---------------------------------------
+
+
+def _real_git(*args: str) -> str:
+    import subprocess
+
+    from eval import config
+
+    return subprocess.run(["git", "-C", str(config.CEVAL_ROOT), *args], capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+def test_anchors_are_the_literal_commits():
+    assert heldout.FIRST_BASE == "b8429a759ed9ff42adb4cf62d328e541f309e61d"
+    assert heldout.FIRST_TIP == "b2bcc1e883051729515e95d19ad4b220c6c5f84f"
+    assert heldout.FIRST_MERGE == "efd31fc571239efb222069255865c912c3737120"
+    assert heldout.FIRST_FREEZE_COMMIT == "31fadc360710fe8f68a975d943ffb20921d91c50"
+
+
+def test_anchors_have_their_shape_on_the_real_history():
+    assert _real_git("rev-parse", f"{heldout.FIRST_MERGE}^2") == heldout.FIRST_TIP
+    assert _real_git("merge-base", f"{heldout.FIRST_MERGE}^1", heldout.FIRST_TIP) == heldout.FIRST_BASE
+    assert _real_git("log", "--diff-filter=A", "--format=%H", "--", heldout.FREEZE) == heldout.FIRST_FREEZE_COMMIT
+
+
+def test_anchors_judge_sha_at_the_first_freeze_is_the_frozen_sha():
+    from eval import config
+
+    record = json.loads((config.CEVAL_ROOT / heldout.FREEZE).read_text())
+    assert record["judge_sha"] == "b0ad73508a4196efee0dc9f763718dc579c1192277c1ed912a30d5ed99f9e779"
+    assert heldout.judge_sha_at(heldout.FIRST_FREEZE_COMMIT, record) == record["judge_sha"]
+
+
+def test_anchors_class_source_matches_inspect():
+    import inspect
+
+    from eval import config
+    from rubric import deterministic
+
+    text = (config.CEVAL_ROOT / "rubric" / "deterministic.py").read_text()
+    assert heldout.class_source(text, "Run") == inspect.getsource(deterministic.Run)
+    assert heldout.class_source(text, "NoSuchClass") is None
+
+
+def test_anchors_second_status_fills_the_row():
+    result = json.loads((Path(__file__).resolve().parents[1] / heldout.AGREEMENT).read_text())
+    first = heldout.heldout_row(result)
+    second = heldout.heldout_row(result, heldout.SECOND_STATUS)
+    assert first.rsplit("|", 2)[0] == second.rsplit("|", 2)[0]
+    assert second.endswith("| out-of-sample: re-scored once on the same 32 held-out pairs after a parse fix, "
+                           "n=32 against labeller consensus, judge sha b0ad73508a41 |")
+
+
 # --- base and commits ------------------------------------------------------------------------------
 
 
