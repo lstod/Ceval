@@ -166,6 +166,9 @@ alongside every judge score, because an unvalidated judge is a number with no er
 | Sonnet 4.5 | 93% (14/15) | 11/11 defects caught | 3/4 correct behaviours left alone | not reproducible: model retired (404) |
 | Sonnet 5.5 | 93% (14/15) | 10/11 defects caught | 4/4 correct behaviours left alone | measured 2026-12-08, no missing verdicts |
 | Sonnet 5.5 | 91% (29/32; Wilson 95% 76-97%) | 19/21 fails caught (Wilson 95% 71-97%) | 10/11 passes left alone (Wilson 95% 62-98%) | out-of-sample: n=32 held-out pairs against labeller consensus, judge sha b0ad73508a41 |
+| Sonnet 5.5 | 91% (29/32; Wilson 95% 76-97%) | 20/21 fails caught (Wilson 95% 77-99%) | 9/11 passes left alone (Wilson 95% 52-95%) | out-of-sample: re-scored once on the same 32 held-out pairs after a parse fix, n=32 against labeller consensus, judge sha d6b09687c298 |
+
+The in-sample rows and the first out-of-sample row ran on `rubric/judge.py` before the parse fix.
 
 The first two rows are in-sample: the criterion prompts were revised four times against these
 same pairs. Full write up, including the two bugs the validation found in *itself*, is in
@@ -175,6 +178,8 @@ blind by two labellers; its intervals are wide, and its fail class leans on inje
 ([`docs/evidence/step-6-judge-heldout.md`](../docs/evidence/step-6-judge-heldout.md)). Runner
 and judge are the same model there: it is Sonnet 5.5 judging Sonnet 5.5 runs, the self-grading
 case described at the top of this section.
+
+The fourth row is the same 32 pairs, re-scored once after a parse fix; see [`docs/evidence/step-6-judge-heldout.md`](../docs/evidence/step-6-judge-heldout.md). It is the same set seen twice, weaker than a fresh set, so neither out-of-sample row is the headline alone.
 
 Two findings from it belong here rather than only in the evidence file, because they shaped
 the rubric:

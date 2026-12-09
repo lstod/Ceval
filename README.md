@@ -212,8 +212,13 @@ Two numbers come out, and reporting only the first would be dishonest:
 | Sonnet 4.5 | 93% (14/15) | 11/11 defects caught | 3/4 correct behaviours left alone | in-sample; not reproducible: model retired (404) |
 | Sonnet 5.5 | 93% (14/15) | 10/11 defects caught | 4/4 correct behaviours left alone | in-sample; no missing verdicts, $0.67 |
 | Sonnet 5.5 | 91% (29/32; Wilson 95% 76-97%) | 19/21 fails caught (Wilson 95% 71-97%) | 10/11 passes left alone (Wilson 95% 62-98%) | out-of-sample: n=32 held-out pairs against labeller consensus, judge sha b0ad73508a41 |
+| Sonnet 5.5 | 91% (29/32; Wilson 95% 76-97%) | 20/21 fails caught (Wilson 95% 77-99%) | 9/11 passes left alone (Wilson 95% 52-95%) | out-of-sample: re-scored once on the same 32 held-out pairs after a parse fix, n=32 against labeller consensus, judge sha d6b09687c298 |
 
 judge crashed on 2 of 27 calls (pairs h-025): a crashed call is re-sampled once, and a second crash counts its pairs as judge errors; 1 crash record(s) have no measured cost; read as judge errors, the affected pairs give agreement 29/32, sensitivity 19/21 and specificity 10/11
+
+judge crashed on 2 of 27 calls (pairs h-014): a crashed call is re-sampled once, and a second crash counts its pairs as judge errors; 0 crash record(s) have no measured cost; read as judge errors, the affected pairs give agreement 29/32, sensitivity 20/21 and specificity 9/11
+
+The in-sample rows and the first out-of-sample row ran on `rubric/judge.py` before the parse fix.
 
 A judge that fails everything has perfect sensitivity and is worthless, which is what the
 specificity column is for. The first two rows are **in-sample**: the prompts were revised four
@@ -237,7 +242,24 @@ The pass class is short of the floor of 12 pairs: class floor not met after cons
 passes, and nothing was topped up. One call crashed twice inside the frozen judge: both times
 the model sent the `score` tool's `verdicts` as a JSON string rather than a list, which the
 judge cannot read, so the call's one pair counts as a judge error.
+(The judge as frozen at b0ad73508a41; see the fourth row.)
 Full account: [`docs/evidence/step-6-judge-heldout.md`](docs/evidence/step-6-judge-heldout.md).
+
+The fourth row is the same 32 pairs, re-scored once by the judge as frozen at sha d6b09687c298,
+after a parse fix to `rubric/judge.py`: a `verdicts` string that decodes to a list of verdicts is
+now read, and one that does not still raises. It gives 29/32 again, with sensitivity 20/21 and
+specificity 9/11, and the second `judge crashed on` line above is its own: h-014's call sent a
+`verdicts` string that is not valid JSON twice, so h-014 counts as a judge error. Neither
+out-of-sample row is the headline alone. Its caveats, as `heldout-agreement-2.json` states them
+([`docs/evidence/step-6-judge-heldout.md`](docs/evidence/step-6-judge-heldout.md)):
+- re-scored once on the same 32 held-out pairs after a parse fix, judge sha d6b09687c298: the set
+  and its labels were seen before this scoring, so this is the same set seen twice, weaker than a
+  fresh set;
+- 4 pair(s) differ from the first scoring (h-007, h-014, h-024, h-025); every call in this scoring
+  was a new sample, so each difference is attributed to resampling; 0 of them (none) were read
+  only because of the parse fix, their new reply having sent verdicts as a string that decoded,
+  which the judge before the fix would have crashed on;
+- the parse fix decoded 0 of 26 calls, so it touched no verdict.
 
 Validating it found four bugs, and **two were in the validation harness rather than the
 judge**. The worst: mutated runs were being stored with `variant` set to the name of their own
@@ -609,6 +631,7 @@ and the held-out labellers row is an estimate, not a bill (see below the table).
 | held-out set: deep runs, seeds 9016–9017 x 2 variants | 4 | $2.70 |
 | held-out judge: Sonnet 5.5, 27 calls on 32 pairs | — | $1.06 |
 | held-out labellers: two Opus 5.5 subagents (estimate) | — | ~$1.35 |
+| held-out judge, re-score (judge sha d6b09687c298): Sonnet 5.5, 27 calls on 32 pairs | — | $1.08 |
 
 Everything above the Sonnet 5.5 row was spent before the model change, on Sonnet 4.5 and
 Haiku 4.5. That project, including the
@@ -620,6 +643,9 @@ The three held-out rows come from `rubric/validation/heldout-agreement.json`. Th
 the judge are measured usage. The judge row leaves out one billed call that crashed before
 crashes were recorded, about $0.04. The labellers ran as subagents with no API bill, so their
 row is a lower-bound estimate at Sonnet 5.5 rates.
+
+The re-score row comes from `rubric/validation/heldout-agreement-2.json`, measured usage on all
+27 calls, including both of h-014's crashed calls.
 
 Two things keep this down. Prompt caching was wired in from the first run rather than added
 later — the system prompt is Skills and tool schemas, static across every turn, and on
