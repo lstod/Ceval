@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import inspect
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -98,8 +99,12 @@ def test_missing_run_is_fatal(monkeypatch, tmp_path, capsys, vj):
     assert not out.exists()
 
 
-def test_missing_run_outside_the_repo_is_fatal(monkeypatch, tmp_path, capsys, vj):
+@pytest.mark.parametrize("exists", [False, True])
+def test_run_outside_the_repo_is_refused(monkeypatch, tmp_path, capsys, vj, exists):
     elsewhere = tmp_path / "elsewhere" / "9001"
+    if exists:
+        shutil.copytree(config.RUNS_DIR / "baseline" / "deep" / "fanout" / "haiku-4-5" / "9001", elsewhere)
+        assert (elsewhere / "run.json").exists()
     labels = tmp_path / "labels.jsonl"
     labels.write_text(
         json.dumps({

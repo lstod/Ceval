@@ -69,8 +69,9 @@ def _absolute(path: str | Path) -> Path:
 def _relative(path: Path) -> str:
     """The form written to a result file: `runs/...`, never a home directory.
 
-    A path outside the repository has no such form and is shown as given, so that a label
-    pointing there still reaches the missing-run check rather than a traceback.
+    A path outside the repository has no such form and is returned absolute, which is how the
+    missing-run check recognises it: such a run is refused, never judged, so its path never
+    reaches a result file that may be committed.
     """
     resolved, root = path.resolve(), config.CEVAL_ROOT.resolve()
     return resolved.relative_to(root).as_posix() if resolved.is_relative_to(root) else str(path)
@@ -139,11 +140,16 @@ def main() -> int:
         wanted[pair["run"]].add(BATCH_OF[pair["criterion"]])
 
     # All of them, before a single paid call: a set that silently lost a run would report an
-    # agreement figure over fewer pairs than it claims to have.
+    # agreement figure over fewer pairs than it claims to have. A run outside the repository
+    # counts as missing even if it exists, because only `runs/...` paths may be written out.
     runs = set(wanted) | {_relative(source)}
-    missing = [run for run in sorted(runs) if not (_absolute(run) / "run.json").exists()]
+    missing = [
+        run for run in sorted(runs)
+        if Path(run).is_absolute() or not (_absolute(run) / "run.json").exists()
+    ]
     for run in missing:
-        print(f"missing run: {run}", file=sys.stderr)
+        where = " (outside the repository)" if Path(run).is_absolute() else ""
+        print(f"missing run: {run}{where}", file=sys.stderr)
     if missing:
         return 2
 
