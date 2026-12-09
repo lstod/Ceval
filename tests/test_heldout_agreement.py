@@ -220,6 +220,63 @@ def test_caveats_follow_the_figures(figures):
     text = "\n".join(heldout.caveats(met, "ab" * 32, "test-model"))
     assert "class floor met after consensus" in text
     assert "class floor not met" not in text and "labeller agreement low" not in text
+    assert not any(c.startswith("judge crashed on") for c in heldout.caveats(met, "ab" * 32, "test-model"))
+
+
+# --- a crashed call, by hand -------------------------------------------------------------------
+# The call judging h-001 and h-002 crashed once and was re-sampled (its verdicts stand above); a
+# backfilled crash hit the call judging h-005, also re-sampled. Read as judge errors, h-001 and h-005
+# (consensus pass) become disagreements; h-002 is a tie and stays out of the headline.
+
+CRASHES = [
+    {"run": "r1", "batch": "triage", "pair_ids": ["h-001", "h-002"], "cost_usd": 0.0123},
+    {"run": "r2", "batch": "triage", "pair_ids": ["h-005"], "cost_usd": None},
+]
+LOG = [{} for _ in range(6)]
+
+
+def test_crash_bound_differs_from_the_headline(figures):
+    jc = heldout.crash_figures(*_load(), LOG, CRASHES)
+    # Calls: 6 rows plus 2 crash records. Bound n 8; agrees on h-004, h-006, h-009 only. Fails
+    # h-004, h-006, h-007: 2 caught, as before. Passes h-001, h-003, h-005, h-008, h-009: the judge
+    # passes h-009 only. Kappa: judge .25 pass, reference .625: pe = .25*.625 + .75*.375 = .4375,
+    # po = .375, kappa = (.375 - .4375)/.5625 = -.1111.
+    assert jc == {
+        "calls": 8, "crashed": 2, "affected_pairs": ["h-001", "h-002", "h-005"], "crashed_twice": [],
+        "unmeasured": 1,
+        "bound_consensus": {
+            "n": 8,
+            "agreement": _m(3, 8, 0.375, 0.1368, 0.6943),
+            "sensitivity": _m(2, 3, 0.6667, 0.2077, 0.9385),
+            "specificity": _m(1, 5, 0.2, 0.0362, 0.6245),
+            "kappa": -0.1111,
+        },
+    }
+    assert jc["bound_consensus"] != figures["judge_vs"]["consensus"]
+    assert jc["bound_consensus"]["agreement"]["k"] < figures["judge_vs"]["consensus"]["agreement"]["k"]
+
+
+def test_crash_figures_count_calls_and_twice_crashed_pairs():
+    rows, a, b, judged = _load()
+    twice = [{"run": "r1", "batch": "triage", "pair_ids": ["h-001", "h-002"], "cost_usd": 0.01}] * 2
+    log = [{} for _ in range(5)] + [{"crashed": True}]
+    jc = heldout.crash_figures(rows, a, b, judged, log, twice)
+    assert jc["calls"] == 7 and jc["crashed"] == 2 and jc["unmeasured"] == 0
+    assert jc["affected_pairs"] == jc["crashed_twice"] == ["h-001", "h-002"]
+    none = heldout.crash_figures(rows, a, b, judged, log[:5], [])
+    assert none["calls"] == 5 and none["crashed"] == 0 and none["affected_pairs"] == []
+    assert none["bound_consensus"] == heldout.agreement_figures(rows, a, b, judged)["judge_vs"]["consensus"]
+
+
+def test_crash_caveat_gives_the_bound(figures):
+    jc = heldout.crash_figures(*_load(), LOG, CRASHES)
+    with_crash = {**figures, "judge_crashes": jc}
+    found = [c for c in heldout.caveats(with_crash, "ab" * 32, "test-model") if c.startswith("judge crashed on")]
+    assert found == [heldout.crash_caveat(jc)]
+    caveat = found[0]
+    assert caveat.startswith("judge crashed on 2 of 8 calls (pairs h-001, h-002, h-005)")
+    assert "re-sampled once" in caveat and "1 crash record(s) have no measured cost" in caveat
+    assert "agreement 3/8, sensitivity 2/3 and specificity 1/5" in caveat
 
 
 # --- agree on a staged repository --------------------------------------------------------------
@@ -260,7 +317,7 @@ def repo(scored, tmp_path, monkeypatch):
 
 FORMAT_KEYS = {
     "schema", "computed_at", "judge", "set", "labellers", "consensus", "controls", "judge_vs",
-    "labellers_vs_injected", "splits", "disagreement_pairs", "judge_errors", "cost", "caveats",
+    "labellers_vs_injected", "splits", "disagreement_pairs", "judge_errors", "judge_crashes", "cost", "caveats",
 }
 
 
@@ -347,4 +404,50 @@ def test_agree_refuses_a_missing_verdict(repo, capsys):
     log.write_text("".join(log.read_text().splitlines(keepends=True)[1:]))
     assert helpers.cli().main(["agree"]) == 2
     assert "no verdict for" in capsys.readouterr().err
+    assert not (repo / heldout.AGREEMENT).exists()
+
+
+def _add_crash(repo: Path, **changes) -> dict:
+    row = heldout.read_judge_log()[0]
+    record = {
+        "run": row["run"], "batch": row["batch"],
+        "pair_ids": sorted(v["pair_id"] for v in row["verdicts"]),
+        "judge_sha": row["judge_sha"], "judge_model": row["judge_model"], "crashed_at": row["scored_at"],
+        "error": "AttributeError: 'str' object has no attribute 'get'", "where": "rubric/judge.py:354",
+        "usage": {"input_tokens": 1000, "output_tokens": 100, "cache_read_tokens": 0, "cache_write_tokens": 0},
+        "cost_usd": 0.0045, "tool_input": [{"verdicts": "[]"}], "backfilled": False,
+    }
+    record.update(changes)
+    with (repo / heldout.CRASHES).open("a") as f:
+        f.write(json.dumps(record) + "\n")
+    return record
+
+
+def test_agree_records_no_crashes(repo):
+    heldout.agree()
+    out = json.loads((repo / heldout.AGREEMENT).read_text())
+    jc = out["judge_crashes"]
+    assert jc["calls"] == len(heldout.read_judge_log()) and jc["crashed"] == 0
+    assert jc["affected_pairs"] == [] and jc["crashed_twice"] == [] and jc["unmeasured"] == 0
+    assert jc["bound_consensus"] == out["judge_vs"]["consensus"]
+    assert not any(c.startswith("judge crashed on") for c in out["caveats"])
+
+
+def test_agree_adds_crash_costs_and_the_caveat(repo):
+    measured = _add_crash(repo)
+    _add_crash(repo, cost_usd=None, usage=None, tool_input=None, backfilled=True)
+    heldout.agree()
+    out = json.loads((repo / heldout.AGREEMENT).read_text())
+    log = heldout.read_judge_log()
+    assert out["cost"]["judge_usd"] == round(sum(r["cost_usd"] for r in log) + measured["cost_usd"], 6)
+    jc = out["judge_crashes"]
+    assert jc["calls"] == len(log) + 2 and jc["crashed"] == 2 and jc["unmeasured"] == 1
+    assert jc["affected_pairs"] == jc["crashed_twice"] == measured["pair_ids"]
+    assert [c for c in out["caveats"] if c.startswith("judge crashed on")] == [heldout.crash_caveat(jc)]
+
+
+def test_agree_refuses_a_crash_record_by_another_sha(repo, capsys):
+    _add_crash(repo, judge_sha="0" * 64)
+    assert helpers.cli().main(["agree"]) == 2
+    assert f"{heldout.CRASHES} has a call by judge sha" in capsys.readouterr().err
     assert not (repo / heldout.AGREEMENT).exists()

@@ -9,7 +9,8 @@
     scripts/heldout.py audit --transcript P --allowed-dir D --labeller a --chunk N --subagent-model NAME
                                                  audit one labeller attempt and keep it
     scripts/heldout.py score [--provider anthropic]
-                                                 paid: the frozen judge on the set, resumable
+                                                 paid: the frozen judge on the set, resumable;
+                                                 exit 3 when a crashed call waits for its re-sample
     scripts/heldout.py agree                     labeller and judge agreement, costs and caveats
     scripts/heldout.py report                    print the result; warn if the judge has moved
     scripts/heldout.py verify                    every integrity and ordering check
@@ -62,7 +63,12 @@ def _audit(args: argparse.Namespace) -> int:
 
 
 def _score(args: argparse.Namespace) -> int:
-    print(json.dumps(heldout.score(args.provider)))
+    result = heldout.score(args.provider)
+    print(json.dumps(result))
+    if result["pending"]:
+        print(f"pending: {len(result['pending'])} call(s) crashed once and wait for their one re-sample; "
+              f"run score again", file=sys.stderr)
+        return 3
     return 0
 
 

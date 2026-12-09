@@ -1399,17 +1399,38 @@ def score(provider_name: str | None = None) -> dict[str, Any]:
     except CheckFailed as exc:
         raise Refused(f"the labels are not finished, so the judge does not run yet: {exc}") from exc
 
-    wanted: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for row in read_set():
-        wanted.setdefault((row["run"], row["batch"]), []).append(row)
+    wanted = needed_calls()
     done = {(r["run"], r["batch"]) for r in read_judge_log()}
+    crashed = crash_counts()
     todo = sorted(set(wanted) - done)
 
     cost = 0.0
+    new_crashes = 0
+    pending: list[dict[str, Any]] = []
     for run, batch in todo:
-        verdicts, usage, used = judge_mod.judge(
-            Run(path(run)), provider_name=provider_name, model=config.JUDGE, batches=[batch]
-        )
+        key = (run, batch)
+        if crashed.get(key, 0) >= 2:
+            _append(JUDGE_LOG, crashed_row(run, batch, wanted[key], frozen_sha))
+            continue
+        target = Run(path(run))
+        try:
+            verdicts, usage, used = judge_mod.judge(
+                target, provider_name=provider_name, model=config.JUDGE, batches=[batch]
+            )
+        except Exception as exc:
+            crash = judge_crash(exc)
+            if crash is None:
+                raise
+            record = crash_record(run, batch, wanted[key], frozen_sha, exc, *crash)
+            _append(CRASHES, record)
+            new_crashes += 1
+            cost += record["cost_usd"]
+            crashed[key] = crashed.get(key, 0) + 1
+            if crashed[key] >= 2:
+                _append(JUDGE_LOG, crashed_row(run, batch, wanted[key], frozen_sha))
+            else:
+                pending.append({"run": run, "batch": batch, "pair_ids": record["pair_ids"]})
+            continue
         by_criterion = {v.criterion: v for v in verdicts}
         call_cost = round(usage.cost(used), 6)
         cost += call_cost
@@ -1433,9 +1454,196 @@ def score(provider_name: str | None = None) -> dict[str, Any]:
                 for row in sorted(wanted[(run, batch)], key=lambda r: r["pair_id"])
             ],
         }
-        with path(JUDGE_LOG).open("a") as log:
-            log.write(json.dumps(record) + "\n")
-    return {"calls": len(todo), "already_recorded": len(set(wanted) & done), "cost_usd": round(cost, 6)}
+        _append(JUDGE_LOG, record)
+    return {"calls": len(todo), "already_recorded": len(set(wanted) & done), "crashes": new_crashes,
+            "pending": pending, "cost_usd": round(cost, 6)}
+
+
+# --- judge crashes ------------------------------------------------------------------------------
+
+CRASHES = f"{VALIDATION}/heldout-judge-crashes.jsonl"
+CRASHED_REASON = "the judge call crashed twice; counted as a judge error"
+CRASH_CAVEAT = "judge crashed on"
+SCORE_NO_CRASH_PATH = "scripts/score.py --judge has no crash path: the same reply stops a scoring run"
+
+
+def _append(rel: str, record: dict[str, Any]) -> None:
+    with path(rel).open("a") as out:
+        out.write(json.dumps(record, default=str) + "\n")
+
+
+def needed_calls() -> dict[tuple[str, str], list[dict[str, Any]]]:
+    """(run, batch) -> the set's rows that call judges, each list ordered by pair_id."""
+    wanted: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for row in sorted(read_set(), key=lambda r: r["pair_id"]):
+        wanted.setdefault((row["run"], row["batch"]), []).append(row)
+    return wanted
+
+
+def read_crashes() -> list[dict[str, Any]]:
+    target = path(CRASHES)
+    if not target.exists():
+        return []
+    return [json.loads(line) for line in target.read_text().splitlines() if line.strip()]
+
+
+def crash_counts() -> dict[tuple[str, str], int]:
+    out: dict[tuple[str, str], int] = {}
+    for c in read_crashes():
+        out[(c["run"], c["batch"])] = out.get((c["run"], c["batch"]), 0) + 1
+    return out
+
+
+def judge_crash(exc: BaseException) -> tuple[Any, int] | None:
+    """(frame, line) when `exc` was raised in `rubric.judge.judge()` itself after its provider
+    call returned, else None.
+
+    Only the innermost traceback frame counts: an exception from the provider, the evidence
+    builder or anything else `judge()` calls has its own frame innermost, and is not a crash of
+    the judge's reading of a reply.
+    """
+    from rubric import judge as judge_mod
+
+    tb = exc.__traceback__
+    if tb is None:
+        return None
+    while tb.tb_next is not None:
+        tb = tb.tb_next
+    frame = tb.tb_frame
+    if (frame.f_code.co_name != "judge"
+            or Path(frame.f_code.co_filename).resolve() != Path(judge_mod.__file__).resolve()
+            or "reply" not in frame.f_locals):
+        return None
+    return frame, tb.tb_lineno
+
+
+def crash_record(run: str, batch: str, rows: list[dict[str, Any]], frozen_sha: str, exc: BaseException,
+                 frame: Any, line: int) -> dict[str, Any]:
+    usage = frame.f_locals["usage"]
+    reply = frame.f_locals["reply"]
+    return {
+        "run": run,
+        "batch": batch,
+        "pair_ids": sorted(r["pair_id"] for r in rows),
+        "judge_sha": frozen_sha,
+        "judge_model": config.JUDGE,
+        "crashed_at": utc_now(),
+        "error": f"{type(exc).__name__}: {exc}",
+        "where": f"rubric/judge.py:{line}",
+        "usage": usage.as_dict(),
+        "cost_usd": round(usage.cost(config.JUDGE), 6),
+        "tool_input": [use.input for use in reply.tool_uses if use.name == "score"],
+        "backfilled": False,
+    }
+
+
+def crashed_row(run: str, batch: str, rows: list[dict[str, Any]], frozen_sha: str) -> dict[str, Any]:
+    """The judge-log row of a call that crashed twice: every pair a judge error, nothing billed here."""
+    return {
+        "run": run,
+        "batch": batch,
+        "judge_sha": frozen_sha,
+        "judge_model": config.JUDGE,
+        "scored_at": utc_now(),
+        "usage": None,
+        "cost_usd": 0.0,
+        "crashed": True,
+        "verdicts": [
+            {"pair_id": r["pair_id"], "criterion": r["criterion"], "passed": False, "judge_error": True,
+             "reason": CRASHED_REASON, "quotation": ""}
+            for r in sorted(rows, key=lambda r: r["pair_id"])
+        ],
+    }
+
+
+def backfill_crash(run: str, batch: str, error: str, where: str, crashed_at: str) -> dict[str, Any]:
+    """Write the one crash record that came before the harness recorded crashes (T24, call 11).
+
+    Its usage, cost and tool input were never captured, so they are null.
+    """
+    sha_gate()
+    frozen_sha = freeze_gate()["judge_sha"]
+    wanted = needed_calls()
+    key = (run, batch)
+    if key not in wanted:
+        raise Refused(f"{run} {batch} is not a call the set needs")
+    if any((c["run"], c["batch"]) == key for c in read_crashes()):
+        raise Refused(f"{CRASHES} already has a record for {run} {batch}")
+    if any(c.get("backfilled") for c in read_crashes()):
+        raise Refused(f"{CRASHES} already has a backfilled record")
+    if any((r["run"], r["batch"]) == key for r in read_judge_log()):
+        raise Refused(f"{JUDGE_LOG} already has a row for {run} {batch}")
+    _when(crashed_at)
+    record = {
+        "run": run,
+        "batch": batch,
+        "pair_ids": [r["pair_id"] for r in wanted[key]],
+        "judge_sha": frozen_sha,
+        "judge_model": config.JUDGE,
+        "crashed_at": crashed_at,
+        "error": error,
+        "where": where,
+        "usage": None,
+        "cost_usd": None,
+        "tool_input": None,
+        "backfilled": True,
+    }
+    _append(CRASHES, record)
+    return record
+
+
+def check_crashes() -> None:
+    """AC-20's crash rules over both judge logs. Returns None; raises CheckFailed on the first violation."""
+    frozen_sha = frozen()["judge_sha"]
+    wanted = needed_calls()
+    crashes = read_crashes()
+    finished = [r.get("finished_at") for r in effective_attempts().values()]
+    last = max(_when(f) for f in finished) if finished and all(finished) else None
+    by_key: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for c in crashes:
+        key = (c["run"], c["batch"])
+        at = f"crashes: {c['run']} {c['batch']}"
+        if c.get("judge_sha") != frozen_sha:
+            raise CheckFailed(f"{at} has judge sha {c.get('judge_sha')}, not the frozen {frozen_sha}")
+        if key not in wanted:
+            raise CheckFailed(f"{at} is not a call the set needs")
+        if c.get("pair_ids") != [r["pair_id"] for r in wanted[key]]:
+            raise CheckFailed(f"{at} pair_ids {c.get('pair_ids')} are not that call's pairs")
+        if last is None or _when(c["crashed_at"]) <= last:
+            raise CheckFailed(f"{at} crashed at {c['crashed_at']}, not after the last effective audit finished")
+        by_key.setdefault(key, []).append(c)
+    if sum(bool(c.get("backfilled")) for c in crashes) > 1:
+        raise CheckFailed("crashes: more than one record is backfilled")
+
+    rows_by_key: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for r in read_judge_log():
+        rows_by_key.setdefault((r["run"], r["batch"]), []).append(r)
+    for key, records in sorted(by_key.items()):
+        at = f"crashes: {key[0]} {key[1]}"
+        if len(records) > 2:
+            raise CheckFailed(f"{at} has {len(records)} crash records, more than 2")
+        rows = rows_by_key.get(key, [])
+        if len(rows) != 1:
+            raise CheckFailed(f"{at} has {len(rows)} judge-log rows, not 1")
+        row = rows[0]
+        latest = max(_when(c["crashed_at"]) for c in records)
+        if _when(row["scored_at"]) < latest:
+            raise CheckFailed(f"{at} was scored at {row['scored_at']}, before its last crash")
+        if len(records) == 1 and "crashed" in row:
+            raise CheckFailed(f"{at} crashed once but has a crashed row")
+        if len(records) == 2:
+            expected = crashed_row(key[0], key[1], wanted[key], frozen_sha)
+            expected["scored_at"] = row.get("scored_at")
+            if row != expected:
+                raise CheckFailed(f"{at} crashed twice but its row is not the crashed row of Format")
+    for key, rows in sorted(rows_by_key.items()):
+        if any("crashed" in r for r in rows) and len(by_key.get(key, [])) != 2:
+            raise CheckFailed(f"crashes: {key[0]} {key[1]} has a crashed row without two crash records")
+
+    for c in _log(CRASHES):
+        touched = _git("show", "--name-only", "--format=", c).stdout.split()
+        if JUDGE_LOG not in touched:
+            raise CheckFailed(f"crashes: commit {c[:12]} touches {CRASHES} but not {JUDGE_LOG}")
 
 
 # --- agreement ------------------------------------------------------------------------------------
@@ -1599,18 +1807,59 @@ def caveats(figures: dict[str, Any], frozen_sha: str, model: str) -> list[str]:
                    f"reported as is, with no guide revision and no relabel")
     out.append("the headline includes condition-absent pairs; splits.excluding_condition_absent leaves them out")
     out.append(MODEL_DECLARED)
+    if figures.get("judge_crashes", {}).get("crashed"):
+        out.append(crash_caveat(figures["judge_crashes"]))
     return out
 
 
-def agree() -> dict[str, Any]:
-    """Write heldout-agreement.json from the committed set, the effective labels and the judge log."""
-    sha_gate()
-    record = freeze_gate()
-    frozen_sha = record["judge_sha"]
+def crash_figures(rows: list[dict[str, Any]], a: dict[str, bool], b: dict[str, bool],
+                  judged: dict[str, tuple[bool, bool]], log: list[dict[str, Any]],
+                  crashes: list[dict[str, Any]]) -> dict[str, Any]:
+    """`judge_crashes`: how many provider calls crashed, on which pairs, and the headline as if
+    every affected pair were a judge error."""
+    per_call: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for c in crashes:
+        per_call.setdefault((c["run"], c["batch"]), []).append(c)
+    affected = sorted({p for c in crashes for p in c["pair_ids"]})
+    twice = sorted({p for records in per_call.values() if len(records) >= 2 for p in records[0]["pair_ids"]})
+    ids = [r["pair_id"] for r in rows]
+    cons = {i: consensus(a[i], b[i]) for i in ids}
+    bound = {i: ((False, True) if i in affected else judged[i]) for i in ids}
+    return {
+        "calls": sum(1 for r in log if not r.get("crashed")) + len(crashes),
+        "crashed": len(crashes),
+        "affected_pairs": affected,
+        "crashed_twice": twice,
+        "unmeasured": sum(c["cost_usd"] is None for c in crashes),
+        "bound_consensus": versus(ids, cons, bound),
+    }
+
+
+def crash_caveat(jc: dict[str, Any]) -> str:
+    b = jc["bound_consensus"]
+
+    def kn(m: dict[str, Any]) -> str:
+        return f"{m['k']}/{m['n']}"
+
+    return (
+        f"{CRASH_CAVEAT} {jc['crashed']} of {jc['calls']} calls (pairs {', '.join(jc['affected_pairs'])}): "
+        f"a crashed call is re-sampled once, and a second crash counts its pairs as judge errors; "
+        f"{jc['unmeasured']} crash record(s) have no measured cost; read as judge errors, the affected "
+        f"pairs give agreement {kn(b['agreement'])}, sensitivity {kn(b['sensitivity'])} and "
+        f"specificity {kn(b['specificity'])}"
+    )
+
+
+def agreement_inputs() -> tuple[list[dict[str, Any]], dict[str, bool], dict[str, bool],
+                                dict[str, tuple[bool, bool]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """(rows, labeller a, labeller b, judged, judge log, crash records), refusing anything `agree` must not read."""
+    frozen_sha = frozen()["judge_sha"]
     log = read_judge_log()
-    for row in log:
-        if row.get("judge_sha") != frozen_sha:
-            raise Refused(f"{JUDGE_LOG} has a call by judge sha {row.get('judge_sha')}, not the frozen {frozen_sha}")
+    crashes = read_crashes()
+    for name, items in ((JUDGE_LOG, log), (CRASHES, crashes)):
+        for row in items:
+            if row.get("judge_sha") != frozen_sha:
+                raise Refused(f"{name} has a call by judge sha {row.get('judge_sha')}, not the frozen {frozen_sha}")
     try:
         check_labels()
     except CheckFailed as exc:
@@ -1632,7 +1881,17 @@ def agree() -> dict[str, Any]:
     for (labeller, n), audit_record in sorted(effective_attempts().items()):
         for blind_id, row in read_labels(labeller, n, audit_record["attempt"]).items():
             labels[labeller][pair_of[blind_id]] = row["passed"]
-    figures = agreement_figures(rows, labels["a"], labels["b"], judged)
+    return rows, labels["a"], labels["b"], judged, log, crashes
+
+
+def agree() -> dict[str, Any]:
+    """Write heldout-agreement.json from the committed set, the effective labels and both judge logs."""
+    sha_gate()
+    record = freeze_gate()
+    frozen_sha = record["judge_sha"]
+    rows, a, b, judged, log, crashes = agreement_inputs()
+    figures = agreement_figures(rows, a, b, judged)
+    figures["judge_crashes"] = crash_figures(rows, a, b, judged, log, crashes)
 
     audits = read_audits()
     blind = path(BLIND)
@@ -1676,10 +1935,11 @@ def agree() -> dict[str, Any]:
             "agreement_low": figures["agreement_low"],
         },
         **{k: figures[k] for k in ("consensus", "controls", "judge_vs", "labellers_vs_injected", "splits",
-                                   "disagreement_pairs", "judge_errors")},
+                                   "disagreement_pairs", "judge_errors", "judge_crashes")},
         "cost": {
             "deep_runs_usd": build_record["deep_runs_cost_usd"],
-            "judge_usd": round(sum(call["cost_usd"] for call in log), 6),
+            "judge_usd": round(sum(call["cost_usd"] for call in log)
+                               + sum(c["cost_usd"] for c in crashes if c["cost_usd"] is not None), 6),
             "labellers": {
                 "api_usd": 0.0,
                 "chars_read": chars_read,
@@ -2048,8 +2308,13 @@ def _costs(result: dict[str, Any]) -> list[tuple[str, float]]:
 def _check_conditionals(result: dict[str, Any], whole: str, scope: str, rel: str, check: str) -> None:
     """Each conditional sentence is in `scope` when the JSON calls for it, and nowhere in `whole` otherwise."""
     floor = result["consensus"]["class_floor_met"]
+    crashed = bool(result.get("judge_crashes", {}).get("crashed"))
+    caveat = next((c for c in result["caveats"] if c.startswith(CRASH_CAVEAT)), None)
+    if crashed and caveat is None:
+        raise CheckFailed(f"{check}: {AGREEMENT} records crashes but has no {CRASH_CAVEAT!r} caveat")
     for sentence, wanted in ((FLOOR_NOT_MET, not (floor["pass"] and floor["fail"])),
-                             (AGREEMENT_LOW, bool(result["labellers"]["agreement_low"]))):
+                             (AGREEMENT_LOW, bool(result["labellers"]["agreement_low"])),
+                             (caveat if crashed else CRASH_CAVEAT, crashed)):
         if wanted and sentence not in scope:
             raise CheckFailed(f"{check}: {rel} lacks {sentence!r}, which {AGREEMENT} calls for")
         if not wanted and sentence in whole:
@@ -2098,9 +2363,22 @@ def check_evidence() -> None:
     _check_conditionals(result, text, text, EVIDENCE, "evidence")
     if MODEL_DECLARED not in text:
         raise CheckFailed(f"evidence: {EVIDENCE} lacks {MODEL_DECLARED!r}")
+    if SCORE_NO_CRASH_PATH not in text:
+        raise CheckFailed(f"evidence: {EVIDENCE} lacks {SCORE_NO_CRASH_PATH!r}")
     for name, usd in _costs(result):
         if "%.2f" % usd not in text:
             raise CheckFailed(f"evidence: {EVIDENCE} lacks the {name} cost {'%.2f' % usd}")
+
+
+def check_judge_crashes_json() -> None:
+    """`heldout-agreement.json`'s `judge_crashes` equals its recomputation from the logs and labels."""
+    recorded = _read_json(AGREEMENT, "judge_crashes").get("judge_crashes")
+    try:
+        recomputed = crash_figures(*agreement_inputs())
+    except Refused as exc:
+        raise CheckFailed(f"judge_crashes: {exc}") from exc
+    if recorded != recomputed:
+        raise CheckFailed(f"judge_crashes: {AGREEMENT} judge_crashes differs from its recomputation from the logs")
 
 
 def verify() -> dict[str, Any]:
@@ -2119,6 +2397,8 @@ def verify() -> dict[str, Any]:
     check_labels()
     check_label_timing()
     check_scored_after_labels()
+    check_crashes()
+    check_judge_crashes_json()
     check_runs(base)
     check_paths(base)
     check_home()

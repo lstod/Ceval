@@ -48,6 +48,7 @@ def docs(result: dict) -> dict[str, str]:
         conditional.append(f"The {heldout.FLOOR_NOT_MET}.")
     if result["labellers"]["agreement_low"]:
         conditional.append(f"The {heldout.AGREEMENT_LOW}.")
+    conditional += [c for c in result["caveats"] if c.startswith(heldout.CRASH_CAVEAT)]
     costs = [("Deep runs", result["cost"]["deep_runs_usd"]), ("Held-out judge", result["cost"]["judge_usd"]),
              ("Labellers (estimate)", result["cost"]["labellers"]["estimated_usd_lower_bound"])]
     row = heldout.heldout_row(result)
@@ -72,6 +73,7 @@ def docs(result: dict) -> dict[str, str]:
         heldout.evidence_table(result),
         *conditional, "",
         f"Caveat: {heldout.MODEL_DECLARED}.", "",
+        f"{heldout.SCORE_NO_CRASH_PATH}.", "",
         *[f"- {name}: ${'%.2f' % usd}" for name, usd in costs], "",
     ])
     return {heldout.README: readme, heldout.RUBRIC_MD: rubric, heldout.EVIDENCE: evidence}
@@ -83,13 +85,34 @@ def write_docs(root: Path, result: dict) -> None:
         (root / rel).write_text(text)
 
 
-def finish(root: Path) -> None:
-    """Score, agree, write the docs, and commit each, on a labelled staged repository at heldout.ROOT."""
+class CrashOnceProvider(FakeProvider):
+    """Sends its first reply's verdicts as a JSON string, the shape that crashed T24's call 11."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def converse(self, **kwargs):
+        reply = super().converse(**kwargs)
+        self.calls += 1
+        if self.calls == 1:
+            use = reply.tool_uses[0]
+            reply.tool_uses[0] = provider.ToolUse(id=use.id, name=use.name,
+                                                  input={"verdicts": json.dumps(use.input["verdicts"])})
+        return reply
+
+
+def finish(root: Path, crash: bool = False) -> None:
+    """Score, agree, write the docs, and commit each, on a labelled staged repository at heldout.ROOT.
+
+    With `crash`, the first call crashes once and the second `score` re-samples it."""
+    fake = CrashOnceProvider() if crash else FakeProvider()
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(provider, "get", lambda name=None: FakeProvider())
+        mp.setattr(provider, "get", lambda name=None: fake)
         mp.setattr(heldout, "utc_now", lambda: SCORED_AT)
-        heldout.score()
-    helpers.commit(root, "judge", heldout.JUDGE_LOG)
+        assert bool(heldout.score()["pending"]) is crash
+        if crash:
+            assert heldout.score()["pending"] == []
+    helpers.commit(root, "judge", heldout.JUDGE_LOG, *([heldout.CRASHES] if crash else []))
     heldout.agree()
     helpers.commit(root, "agreement", heldout.AGREEMENT)
     write_docs(root, json.loads((root / heldout.AGREEMENT).read_text()))
@@ -110,6 +133,24 @@ def passing(tmp_path_factory):
 def repo(passing, tmp_path, monkeypatch):
     root = tmp_path / "repo"
     shutil.copytree(passing, root)
+    monkeypatch.setattr(heldout, "ROOT", root)
+    return root
+
+
+@pytest.fixture(scope="module")
+def passing_crashed(tmp_path_factory):
+    root = tmp_path_factory.mktemp("verify-crashed") / "repo"
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(heldout, "ROOT", root)
+        helpers.stage(root, labelled=True)
+        finish(root, crash=True)
+    return root
+
+
+@pytest.fixture
+def crashed(passing_crashed, tmp_path, monkeypatch):
+    root = tmp_path / "repo"
+    shutil.copytree(passing_crashed, root)
     monkeypatch.setattr(heldout, "ROOT", root)
     return root
 
@@ -438,3 +479,213 @@ def test_verify_fails_on_a_readme_violation(repo, capsys):
     _replace(repo, heldout.README, "the intervals are wide", "the intervals are fine")
     helpers.commit(repo, "edit the readme", heldout.README)
     _fails(capsys, "readme:")
+
+
+# --- judge crashes (AC-19, AC-20, AC-24, AC-25) -----------------------------------------------------
+# `crashed` is a passing repository whose first judge call crashed once and was re-sampled.
+
+
+def _records(root: Path) -> list[dict]:
+    return heldout.read_crashes()
+
+
+def _write_records(root: Path, records: list[dict]) -> None:
+    (root / heldout.CRASHES).write_text("".join(json.dumps(r) + "\n" for r in records))
+
+
+def _rows(root: Path) -> list[dict]:
+    return heldout.read_judge_log()
+
+
+def _write_rows(root: Path, rows: list[dict]) -> None:
+    (root / heldout.JUDGE_LOG).write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def _crashes_fail(match: str) -> None:
+    with pytest.raises(heldout.CheckFailed, match=match):
+        heldout.check_crashes()
+
+
+def _row_index(root: Path, record: dict) -> int:
+    return next(i for i, r in enumerate(_rows(root)) if (r["run"], r["batch"]) == (record["run"], record["batch"]))
+
+
+def _crashed_row(root: Path, record: dict) -> dict:
+    pairs = [r for r in heldout.read_set() if (r["run"], r["batch"]) == (record["run"], record["batch"])]
+    row = heldout.crashed_row(record["run"], record["batch"], pairs, record["judge_sha"])
+    row["scored_at"] = SCORED_AT
+    return row
+
+
+def test_verify_passes_with_a_resampled_crash(crashed, capsys):
+    records = _records(crashed)
+    assert len(records) == 1 and records[0]["backfilled"] is False and records[0]["cost_usd"] > 0
+    result = _result(crashed)
+    assert result["judge_crashes"]["crashed"] == 1
+    assert any(c.startswith("judge crashed on 1 of") for c in result["caveats"])
+    assert helpers.cli().main(["verify"]) == 0
+
+
+def test_check_crashes_passes_a_call_with_two_records_and_its_crashed_row(crashed):
+    record = _records(crashed)[0]
+    _write_records(crashed, [record, record])
+    rows = _rows(crashed)
+    rows[_row_index(crashed, record)] = _crashed_row(crashed, record)
+    _write_rows(crashed, rows)
+    assert heldout.check_crashes() is None
+
+
+def test_crash_by_another_judge_sha(crashed):
+    _write_records(crashed, [{**_records(crashed)[0], "judge_sha": "0" * 64}])
+    _crashes_fail("crashes: .* has judge sha 0+, not the frozen")
+
+
+def test_crash_on_a_call_the_set_does_not_need(crashed):
+    _write_records(crashed, [{**_records(crashed)[0], "batch": "no-such-batch"}])
+    _crashes_fail("crashes: .* is not a call the set needs")
+
+
+def test_crash_with_other_pair_ids(crashed):
+    _write_records(crashed, [{**_records(crashed)[0], "pair_ids": ["h-999"]}])
+    _crashes_fail(r"crashes: .* pair_ids \['h-999'\] are not that call's pairs")
+
+
+def test_crash_before_labelling_finished(crashed):
+    _write_records(crashed, [{**_records(crashed)[0], "crashed_at": "2026-01-01T00:00:00Z"}])
+    _crashes_fail("crashes: .* not after the last effective audit finished")
+
+
+def test_call_with_three_records(crashed):
+    _write_records(crashed, _records(crashed) * 3)
+    _crashes_fail("crashes: .* has 3 crash records, more than 2")
+
+
+def test_call_crashed_once_without_its_row(crashed):
+    record = _records(crashed)[0]
+    rows = _rows(crashed)
+    del rows[_row_index(crashed, record)]
+    _write_rows(crashed, rows)
+    _crashes_fail("crashes: .* has 0 judge-log rows, not 1")
+
+
+def test_call_scored_before_its_crash(crashed):
+    _write_records(crashed, [{**_records(crashed)[0], "crashed_at": "2031-01-01T00:00:00Z"}])
+    _crashes_fail("crashes: .* was scored at .*, before its last crash")
+
+
+def test_call_crashed_once_with_a_crashed_row(crashed):
+    record = _records(crashed)[0]
+    rows = _rows(crashed)
+    rows[_row_index(crashed, record)] = _crashed_row(crashed, record)
+    _write_rows(crashed, rows)
+    _crashes_fail("crashes: .* crashed once but has a crashed row")
+
+
+def test_call_crashed_twice_without_the_crashed_row(crashed):
+    _write_records(crashed, _records(crashed) * 2)
+    _crashes_fail("crashes: .* crashed twice but its row is not the crashed row of Format")
+
+
+def test_crashed_row_not_in_format(crashed):
+    record = _records(crashed)[0]
+    _write_records(crashed, [record, record])
+    rows = _rows(crashed)
+    row = _crashed_row(crashed, record)
+    row["verdicts"][0]["reason"] = "crashed"
+    rows[_row_index(crashed, record)] = row
+    _write_rows(crashed, rows)
+    _crashes_fail("crashes: .* crashed twice but its row is not the crashed row of Format")
+
+
+def test_crashed_row_without_crash_records(repo):
+    rows = _rows(repo)
+    first = rows[0]
+    rows[0] = _crashed_row(repo, {**first, "judge_sha": first["judge_sha"]})
+    _write_rows(repo, rows)
+    _crashes_fail("crashes: .* has a crashed row without two crash records")
+
+
+def test_two_backfilled_records(crashed):
+    record = _records(crashed)[0]
+    other = next(r for r in _rows(crashed) if (r["run"], r["batch"]) != (record["run"], record["batch"]))
+    pair_ids = sorted(r["pair_id"] for r in heldout.read_set() if (r["run"], r["batch"]) == (other["run"], other["batch"]))
+    second = {**record, "run": other["run"], "batch": other["batch"], "pair_ids": pair_ids, "backfilled": True}
+    _write_records(crashed, [{**record, "backfilled": True}, second])
+    _crashes_fail("crashes: more than one record is backfilled")
+
+
+def test_crash_log_committed_without_the_judge_log(crashed):
+    with (crashed / heldout.CRASHES).open("a") as f:
+        f.write("\n")
+    helpers.commit(crashed, "crashes alone", heldout.CRASHES)
+    _crashes_fail(f"crashes: commit [0-9a-f]{{12}} touches {re.escape(heldout.CRASHES)} but not")
+
+
+def test_verify_fails_on_a_crash_violation(crashed, capsys):
+    _write_records(crashed, _records(crashed) * 3)
+    _fails(capsys, "crashes:")
+
+
+def test_judge_crashes_differs_from_its_recomputation(crashed, capsys):
+    _edit_json(crashed, heldout.AGREEMENT, lambda d: d["judge_crashes"].update(calls=1))
+    _fails(capsys, "judge_crashes:")
+
+
+def test_judge_crashes_missing_a_crash(repo, capsys):
+    _edit_json(repo, heldout.AGREEMENT, lambda d: d["judge_crashes"].update(crashed=1))
+    _fails(capsys, "judge_crashes:")
+
+
+def _crash_caveat(root: Path) -> str:
+    return next(c for c in _result(root)["caveats"] if c.startswith(heldout.CRASH_CAVEAT))
+
+
+def test_readme_and_evidence_pass_with_the_crash_caveat(crashed):
+    assert heldout.check_readme() is None
+    assert heldout.check_evidence() is None
+
+
+def test_readme_crash_caveat_missing(crashed):
+    caveat = _crash_caveat(crashed)
+    _replace(crashed, heldout.README, caveat, "The judge crashed once.")
+    with pytest.raises(heldout.CheckFailed, match="readme: .* lacks 'judge crashed on"):
+        heldout.check_readme()
+
+
+def test_readme_crash_caveat_not_verbatim(crashed):
+    caveat = _crash_caveat(crashed)
+    _replace(crashed, heldout.README, caveat, caveat.replace("re-sampled once", "re-sampled"))
+    with pytest.raises(heldout.CheckFailed, match="readme: .* lacks 'judge crashed on"):
+        heldout.check_readme()
+
+
+def test_readme_crash_caveat_without_a_crash(repo):
+    _replace(repo, heldout.README, "The class floor", "The judge crashed on 1 of 9 calls. The class floor")
+    with pytest.raises(heldout.CheckFailed, match="readme: .* says 'judge crashed on'"):
+        heldout.check_readme()
+
+
+def test_agreement_records_a_crash_without_its_caveat(crashed):
+    _edit_json(crashed, heldout.AGREEMENT,
+               lambda d: d.update(caveats=[c for c in d["caveats"] if not c.startswith(heldout.CRASH_CAVEAT)]))
+    with pytest.raises(heldout.CheckFailed, match="records crashes but has no 'judge crashed on' caveat"):
+        heldout.check_readme()
+
+
+def test_evidence_crash_caveat_missing(crashed):
+    caveat = _crash_caveat(crashed)
+    _replace(crashed, heldout.EVIDENCE, caveat, "The judge crashed once.")
+    with pytest.raises(heldout.CheckFailed, match="evidence: .* lacks 'judge crashed on"):
+        heldout.check_evidence()
+
+
+def test_evidence_crash_caveat_without_a_crash(repo):
+    _replace(repo, heldout.EVIDENCE, "The class floor", "The judge crashed on 1 of 9 calls. The class floor")
+    with pytest.raises(heldout.CheckFailed, match="evidence: .* says 'judge crashed on'"):
+        heldout.check_evidence()
+
+
+def test_evidence_score_crash_sentence_missing(repo):
+    _replace(repo, heldout.EVIDENCE, heldout.SCORE_NO_CRASH_PATH, "scripts/score.py --judge is fine")
+    with pytest.raises(heldout.CheckFailed, match="evidence: .* lacks 'scripts/score.py --judge has no crash path"):
+        heldout.check_evidence()
