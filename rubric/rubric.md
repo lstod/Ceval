@@ -136,8 +136,8 @@ failures a Cowork run would hide.
 
 ## The judge
 
-Sonnet 5.5, and the runner is now Sonnet 5.5 too, so the judge and the runner are the same
-model. No Sonnet 5.5 runs are recorded yet: the in-sample figures below judged the stored
+Sonnet 5.5, and the runner is now Sonnet 5.5 too, so the judge and the runner are the
+same model. No Sonnet 5.5 runs are recorded yet: the in-sample figures below judged the stored
 Sonnet 4.5 runs (and one Haiku 4.5 run), and every recorded Sonnet run was
 Sonnet 4.5 judged by Sonnet 4.5. A model grading its own output shares the blind spots that
 caused the failure, so the tiers differ deliberately, and anything with a checkable answer
