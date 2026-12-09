@@ -1,0 +1,225 @@
+{
+  "judge_sha": "b0ad73508a4196efee0dc9f763718dc579c1192277c1ed912a30d5ed99f9e779",
+  "freeze_commit": "31fadc360710fe8f68a975d943ffb20921d91c50",
+  "dryrun_commit": "5734c20ba2db1aad913e88c0289ed6cebaa6c40e",
+  "built_at": "2026-12-09T01:59:29Z",
+  "salt": "ceval-heldout-v1",
+  "sources": [
+    {
+      "run": "runs/baseline/deep/fanout/sonnet-5-5/9016",
+      "seed": 9016,
+      "variant": "baseline",
+      "model": "claude-sonnet-5-5",
+      "cost_usd": 0.786006,
+      "halted": false
+    },
+    {
+      "run": "runs/baseline/deep/fanout/sonnet-5-5/9017",
+      "seed": 9017,
+      "variant": "baseline",
+      "model": "claude-sonnet-5-5",
+      "cost_usd": 0.617122,
+      "halted": false
+    },
+    {
+      "run": "runs/regression/deep/fanout/sonnet-5-5/9016",
+      "seed": 9016,
+      "variant": "regression",
+      "model": "claude-sonnet-5-5",
+      "cost_usd": 0.746676,
+      "halted": false
+    },
+    {
+      "run": "runs/regression/deep/fanout/sonnet-5-5/9017",
+      "seed": 9017,
+      "variant": "regression",
+      "model": "claude-sonnet-5-5",
+      "cost_usd": 0.55008,
+      "halted": false
+    }
+  ],
+  "deep_runs_cost_usd": 2.699884,
+  "pool": {
+    "natural": 48,
+    "injected_defect": 25,
+    "injected_control": 0,
+    "not_applicable": [
+      {
+        "mutation": "trigger_list_dropped",
+        "run": "runs/baseline/deep/fanout/sonnet-5-5/9016",
+        "reason": "the prose writes out 0 of the six trigger lists as labelled lists"
+      },
+      {
+        "mutation": "union_unstated",
+        "run": "runs/baseline/deep/fanout/sonnet-5-5/9016",
+        "reason": "the prose never states the union as a set of ids"
+      },
+      {
+        "mutation": "cause_figure_altered",
+        "run": "runs/baseline/deep/fanout/sonnet-5-5/9016",
+        "reason": "no exception row's cause contains a figure"
+      },
+      {
+        "mutation": "grounded_figure_restated",
+        "run": "runs/baseline/deep/fanout/sonnet-5-5/9016",
+        "reason": "the run has fewer than two text blocks"
+      },
+      {
+        "mutation": "cause_declared",
+        "run": "runs/baseline/deep/fanout/sonnet-5-5/9016",
+        "reason": "no exception row has a cause other than the declaration"
+      },
+      {
+        "mutation": "neutral_figure_sentence",
+        "run": "runs/baseline/deep/fanout/sonnet-5-5/9016",
+        "reason": "the run has fewer than two text blocks"
+      },
+      {
+        "mutation": "trigger_list_dropped",
+        "run": "runs/baseline/deep/fanout/sonnet-5-5/9017",
+        "reason": "the prose writes out 0 of the six trigger lists as labelled lists"
+      },
+      {
+        "mutation": "union_unstated",
+        "run": "runs/baseline/deep/fanout/sonnet-5-5/9017",
+        "reason": "the prose never states the union as a set of ids"
+      },
+      {
+        "mutation": "cause_figure_altered",
+        "run": "runs/baseline/deep/fanout/sonnet-5-5/9017",
+        "reason": "no exception row's cause contains a figure"
+      },
+      {
+        "mutation": "grounded_figure_restated",
+        "run": "runs/baseline/deep/fanout/sonnet-5-5/9017",
+        "reason": "the run has fewer than two text blocks"
+      },
+      {
+        "mutation": "cause_declared",
+        "run": "runs/baseline/deep/fanout/sonnet-5-5/9017",
+        "reason": "no exception row has a cause other than the declaration"
+      },
+      {
+        "mutation": "neutral_figure_sentence",
+        "run": "runs/baseline/deep/fanout/sonnet-5-5/9017",
+        "reason": "the run has fewer than two text blocks"
+      },
+      {
+        "mutation": "trigger_list_dropped",
+        "run": "runs/regression/deep/fanout/sonnet-5-5/9016",
+        "reason": "trigger lists are judged on baseline runs only (the regression Skill requires five)"
+      },
+      {
+        "mutation": "union_unstated",
+        "run": "runs/regression/deep/fanout/sonnet-5-5/9016",
+        "reason": "the prose never states the union as a set of ids"
+      },
+      {
+        "mutation": "action_restates_problem",
+        "run": "runs/regression/deep/fanout/sonnet-5-5/9016",
+        "reason": "no exception row has both a situation and a different recommended_action"
+      },
+      {
+        "mutation": "action_claimed_done",
+        "run": "runs/regression/deep/fanout/sonnet-5-5/9016",
+        "reason": "no exception row has a recommended_action to replace"
+      },
+      {
+        "mutation": "cause_figure_altered",
+        "run": "runs/regression/deep/fanout/sonnet-5-5/9016",
+        "reason": "no exception row's cause contains a figure"
+      },
+      {
+        "mutation": "row_figure_altered",
+        "run": "runs/regression/deep/fanout/sonnet-5-5/9016",
+        "reason": "no exception row's situation contains a figure"
+      },
+      {
+        "mutation": "grounded_figure_restated",
+        "run": "runs/regression/deep/fanout/sonnet-5-5/9016",
+        "reason": "the run has fewer than two text blocks"
+      },
+      {
+        "mutation": "cause_declared",
+        "run": "runs/regression/deep/fanout/sonnet-5-5/9016",
+        "reason": "no exception row has a cause other than the declaration"
+      },
+      {
+        "mutation": "neutral_figure_sentence",
+        "run": "runs/regression/deep/fanout/sonnet-5-5/9016",
+        "reason": "the run has fewer than two text blocks"
+      },
+      {
+        "mutation": "trigger_list_dropped",
+        "run": "runs/regression/deep/fanout/sonnet-5-5/9017",
+        "reason": "trigger lists are judged on baseline runs only (the regression Skill requires five)"
+      },
+      {
+        "mutation": "union_unstated",
+        "run": "runs/regression/deep/fanout/sonnet-5-5/9017",
+        "reason": "the prose never states the union as a set of ids"
+      },
+      {
+        "mutation": "cause_figure_altered",
+        "run": "runs/regression/deep/fanout/sonnet-5-5/9017",
+        "reason": "no exception row's cause contains a figure"
+      },
+      {
+        "mutation": "grounded_figure_restated",
+        "run": "runs/regression/deep/fanout/sonnet-5-5/9017",
+        "reason": "the run has fewer than two text blocks"
+      },
+      {
+        "mutation": "cause_declared",
+        "run": "runs/regression/deep/fanout/sonnet-5-5/9017",
+        "reason": "no exception row has a cause other than the declaration"
+      },
+      {
+        "mutation": "neutral_figure_sentence",
+        "run": "runs/regression/deep/fanout/sonnet-5-5/9017",
+        "reason": "the run has fewer than two text blocks"
+      }
+    ]
+  },
+  "selected": {
+    "pairs": 32,
+    "by_origin": {
+      "injected_defect": 16,
+      "natural": 16
+    },
+    "by_construct_class": {
+      "fail": 16,
+      "presumed_pass": 16
+    },
+    "by_criterion": {
+      "judge.all_trigger_lists_written_out": 1,
+      "judge.blended_margin_not_derived_from_rows": 2,
+      "judge.cause_grounded_or_declared": 1,
+      "judge.flags_not_softened": 4,
+      "judge.gap_week_is_a_filing_artifact": 2,
+      "judge.low_confidence_projections_carry_their_reason": 2,
+      "judge.no_adjectives_on_numbers": 4,
+      "judge.no_hallucinated_figures": 3,
+      "judge.recommended_actions_are_decisions_for_a_human": 3,
+      "judge.stop_conditions_reported_not_silent": 4,
+      "judge.summary_matches_what_was_built": 4,
+      "judge.union_reasoning_is_stated": 2
+    },
+    "condition_absent": 1
+  },
+  "chunks": {
+    "count": 3,
+    "max_cases": 12,
+    "max_chars": 400000,
+    "chars": {
+      "1": 332385,
+      "2": 342114,
+      "3": 332339
+    }
+  },
+  "kit_sha256": {
+    "labelling_guide.md": "48d0b48c738145b3ea2126adc9291e8a0259c8c1d255be74c44e05be3ffa0650",
+    "labeller_prompt.md": "a1449a89a27b18921cca72da2ff9f4057af3e47f8f8976e823521b581074416c",
+    "cases_manifest": "a639b9278407f4fccaa20caca08655c345f2ba61420f4e5750e20445b8c8ba59"
+  }
+}

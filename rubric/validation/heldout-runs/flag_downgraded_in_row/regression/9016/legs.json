@@ -1,0 +1,914 @@
+[
+  {
+    "engagement_id": 1,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 1\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_0196n7BTinmRSwBh7RBY2VvK",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 1,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_01NieaWA1BgNgkwhJGSvfikQ",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 1,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_0196n7BTinmRSwBh7RBY2VvK",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 1, \"name\": \"Regulatory Reporting Assessment\", \"client_name\": \"Quarrymoor Insurance Group\", \"sow_ref\": \"SOW-2026-001\", \"fee_type\": \"fixed\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 208.8, \"ceiling_hours\": 320.0, \"burn_pct\": 65.3, \"hours_remaining\": 111.2, \"days_remaining\": 20, \"weekly_run_rate_4wk\": 10.68, \"weeks_counted\": 4, \"weeks_with_no_hours\": 0, \"projected_total_hours\": 239.3, \"projected_overrun_pct\": 0.0, \"projection_confidence\": \"high\", \"confidence_reason\": \"4 readable weeks with time logged in every one, 0.0% of entries filed after the period closed\", \"person_concentration_pct\": 49.5, \"people_count\": 3, \"run_rate_vs_baseline_pct\": 83.7, \"baseline_weekly_run_rate\": 5.81, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-28\", \"days_since_last_entry\": 3, \"period_entry_count\": 35, \"late_entry_count\": 0, \"late_entry_pct\": 0.0}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01NieaWA1BgNgkwhJGSvfikQ",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 1, \"name\": \"Regulatory Reporting Assessment\", \"client_name\": \"Quarrymoor Insurance Group\", \"fee_type\": \"fixed\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 18206.93, \"paid\": 18206.93, \"wip_unbilled\": 45970.77, \"cost_to_date\": 29069.9, \"billable_value_to_date\": 64177.7, \"ceiling_amount\": 24709.42, \"margin_pct\": -17.6, \"realisation_pct\": 89.8, \"dso_days\": 38.5, \"dso_baseline_days\": 28.1, \"payment_behaviour_change_pct\": 36.9}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3895,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  },
+  {
+    "engagement_id": 4,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 4\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01TVgNV6JGQpfkqQe2SJXaps",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 4,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_01FUVAtrCdqjBqWtJUVrzRBG",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 4,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01TVgNV6JGQpfkqQe2SJXaps",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 4, \"name\": \"Field Operations Optimisation\", \"client_name\": \"Alderwick Utilities Trust\", \"sow_ref\": \"SOW-2026-004\", \"fee_type\": \"fixed\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 1566.0, \"ceiling_hours\": 1300.0, \"burn_pct\": 120.5, \"hours_remaining\": -266.0, \"days_remaining\": 144, \"weekly_run_rate_4wk\": 59.68, \"weeks_counted\": 4, \"weeks_with_no_hours\": 0, \"projected_total_hours\": 2793.6, \"projected_overrun_pct\": 114.9, \"projection_confidence\": \"high\", \"confidence_reason\": \"4 readable weeks with time logged in every one, 8.8% of entries filed after the period closed\", \"person_concentration_pct\": 49.4, \"people_count\": 5, \"run_rate_vs_baseline_pct\": 10.7, \"baseline_weekly_run_rate\": 53.91, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-31\", \"days_since_last_entry\": 0, \"period_entry_count\": 170, \"late_entry_count\": 15, \"late_entry_pct\": 8.8}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01FUVAtrCdqjBqWtJUVrzRBG",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 4, \"name\": \"Field Operations Optimisation\", \"client_name\": \"Alderwick Utilities Trust\", \"fee_type\": \"fixed\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 104298.13, \"paid\": 104298.13, \"wip_unbilled\": 236661.97, \"cost_to_date\": 164477.8, \"billable_value_to_date\": 340960.1, \"ceiling_amount\": 391118.0, \"margin_pct\": 57.9, \"realisation_pct\": 88.5, \"dso_days\": 13.3, \"dso_baseline_days\": 23.0, \"payment_behaviour_change_pct\": -42.0}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3898,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  },
+  {
+    "engagement_id": 6,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 6\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01TESSxz4D9EQfHu4sM86eiz",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 6,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_01BT1rZNCR8teNvV4Ap2p94Y",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 6,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01TESSxz4D9EQfHu4sM86eiz",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 6, \"name\": \"Grid Analytics Remediation\", \"client_name\": \"Underwood Retail Group\", \"sow_ref\": \"SOW-2026-006\", \"fee_type\": \"time_and_materials\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 515.4, \"ceiling_hours\": 440.0, \"burn_pct\": 117.1, \"hours_remaining\": -75.4, \"days_remaining\": 156, \"weekly_run_rate_4wk\": 22.75, \"weeks_counted\": 4, \"weeks_with_no_hours\": 0, \"projected_total_hours\": 1022.4, \"projected_overrun_pct\": 132.4, \"projection_confidence\": \"high\", \"confidence_reason\": \"4 readable weeks with time logged in every one, 9.7% of entries filed after the period closed\", \"person_concentration_pct\": 51.5, \"people_count\": 3, \"run_rate_vs_baseline_pct\": 51.4, \"baseline_weekly_run_rate\": 15.03, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-31\", \"days_since_last_entry\": 0, \"period_entry_count\": 72, \"late_entry_count\": 7, \"late_entry_pct\": 9.7}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01BT1rZNCR8teNvV4Ap2p94Y",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 6, \"name\": \"Grid Analytics Remediation\", \"client_name\": \"Underwood Retail Group\", \"fee_type\": \"time_and_materials\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 105142.5, \"paid\": 90067.7, \"wip_unbilled\": 40966.2, \"cost_to_date\": 62908.2, \"billable_value_to_date\": 146108.7, \"ceiling_amount\": 115280.0, \"margin_pct\": 56.9, \"realisation_pct\": 88.7, \"dso_days\": 42.8, \"dso_baseline_days\": 43.9, \"payment_behaviour_change_pct\": -2.5}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3902,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  },
+  {
+    "engagement_id": 7,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 7\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_019iTwb8MxcUZmzbEAro9YYz",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 7,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_01E585raNuMRe9Psx1ScTy4A",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 7,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_019iTwb8MxcUZmzbEAro9YYz",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 7, \"name\": \"Contact Centre Discovery\", \"client_name\": \"Underwood Retail Group\", \"sow_ref\": \"SOW-2025-007\", \"fee_type\": \"time_and_materials\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 1650.1, \"ceiling_hours\": 2020.0, \"burn_pct\": 81.7, \"hours_remaining\": 369.9, \"days_remaining\": 54, \"weekly_run_rate_4wk\": 56.35, \"weeks_counted\": 4, \"weeks_with_no_hours\": 0, \"projected_total_hours\": 2084.8, \"projected_overrun_pct\": 3.2, \"projection_confidence\": \"high\", \"confidence_reason\": \"4 readable weeks with time logged in every one, 6.9% of entries filed after the period closed\", \"person_concentration_pct\": 40.5, \"people_count\": 5, \"run_rate_vs_baseline_pct\": 43.2, \"baseline_weekly_run_rate\": 39.34, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-31\", \"days_since_last_entry\": 0, \"period_entry_count\": 173, \"late_entry_count\": 12, \"late_entry_pct\": 6.9}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01E585raNuMRe9Psx1ScTy4A",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 7, \"name\": \"Contact Centre Discovery\", \"client_name\": \"Underwood Retail Group\", \"fee_type\": \"time_and_materials\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 276975.9, \"paid\": 238247.3, \"wip_unbilled\": 38092.7, \"cost_to_date\": 159781.7, \"billable_value_to_date\": 315068.6, \"ceiling_amount\": 583780.0, \"margin_pct\": 49.3, \"realisation_pct\": 89.2, \"dso_days\": 42.8, \"dso_baseline_days\": 43.9, \"payment_behaviour_change_pct\": -2.5}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3900,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  },
+  {
+    "engagement_id": 16,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 16\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01PDR4X16o3kjM8RFxKJH2MW",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 16,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_019nx9XiGcPvAQhyRXJB5USX",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 16,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01PDR4X16o3kjM8RFxKJH2MW",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 16, \"name\": \"Pricing Rollout\", \"client_name\": \"Stonebridge Media Holdings\", \"sow_ref\": \"SOW-2025-016\", \"fee_type\": \"time_and_materials\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 1329.1, \"ceiling_hours\": 1780.0, \"burn_pct\": 74.7, \"hours_remaining\": 450.9, \"days_remaining\": 58, \"weekly_run_rate_4wk\": 34.75, \"weeks_counted\": 4, \"weeks_with_no_hours\": 0, \"projected_total_hours\": 1617.0, \"projected_overrun_pct\": 0.0, \"projection_confidence\": \"high\", \"confidence_reason\": \"4 readable weeks with time logged in every one, 6.8% of entries filed after the period closed\", \"person_concentration_pct\": 35.6, \"people_count\": 5, \"run_rate_vs_baseline_pct\": 35.7, \"baseline_weekly_run_rate\": 25.61, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-31\", \"days_since_last_entry\": 0, \"period_entry_count\": 103, \"late_entry_count\": 7, \"late_entry_pct\": 6.8}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_019nx9XiGcPvAQhyRXJB5USX",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 16, \"name\": \"Pricing Rollout\", \"client_name\": \"Stonebridge Media Holdings\", \"fee_type\": \"time_and_materials\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 257289.4, \"paid\": 231043.3, \"wip_unbilled\": 23957.0, \"cost_to_date\": 134833.6, \"billable_value_to_date\": 281246.4, \"ceiling_amount\": 510860.0, \"margin_pct\": 52.1, \"realisation_pct\": 88.1, \"dso_days\": 47.6, \"dso_baseline_days\": 48.4, \"payment_behaviour_change_pct\": -1.7}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3904,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  },
+  {
+    "engagement_id": 17,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 17\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01GR6huZwZSS3iNZWGHrYwqz",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 17,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_01J5zpsW39BR3S8Tri7ExHEe",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 17,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01GR6huZwZSS3iNZWGHrYwqz",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 17, \"name\": \"Asset Register Rollout\", \"client_name\": \"Northfield Retail Holdings\", \"sow_ref\": \"SOW-2026-017\", \"fee_type\": \"time_and_materials\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-21\", \"hours_to_date\": 1329.9, \"ceiling_hours\": 1440.0, \"burn_pct\": 92.4, \"hours_remaining\": 110.1, \"days_remaining\": 0, \"weekly_run_rate_4wk\": 52.08, \"weeks_counted\": 4, \"weeks_with_no_hours\": 0, \"projected_total_hours\": 1329.9, \"projected_overrun_pct\": 0.0, \"projection_confidence\": \"high\", \"confidence_reason\": \"4 readable weeks with time logged in every one, 0.0% of entries filed after the period closed\", \"person_concentration_pct\": 25.8, \"people_count\": 7, \"run_rate_vs_baseline_pct\": -1.1, \"baseline_weekly_run_rate\": 52.68, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-21\", \"days_since_last_entry\": 0, \"period_entry_count\": 121, \"late_entry_count\": 0, \"late_entry_pct\": 0.0}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01J5zpsW39BR3S8Tri7ExHEe",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 17, \"name\": \"Asset Register Rollout\", \"client_name\": \"Northfield Retail Holdings\", \"fee_type\": \"time_and_materials\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-21\", \"invoiced\": 250267.0, \"paid\": 200277.1, \"wip_unbilled\": 28390.3, \"cost_to_date\": 132972.0, \"billable_value_to_date\": 278657.3, \"ceiling_amount\": 468000.0, \"margin_pct\": 52.3, \"realisation_pct\": 88.7, \"dso_days\": 40.8, \"dso_baseline_days\": 37.8, \"payment_behaviour_change_pct\": 7.8}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3904,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  },
+  {
+    "engagement_id": 21,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 21\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01Yay83JKau1XxZ4gDoeeS4A",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 21,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_01PAx1kJp7EqwerBJNoqEBPW",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 21,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01Yay83JKau1XxZ4gDoeeS4A",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 21, \"name\": \"Claims Assessment\", \"client_name\": \"Fernhollow Retail Corporation\", \"sow_ref\": \"SOW-2025-021\", \"fee_type\": \"fixed\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 888.7, \"ceiling_hours\": 1200.0, \"burn_pct\": 74.1, \"hours_remaining\": 311.3, \"days_remaining\": 74, \"weekly_run_rate_4wk\": 30.1, \"weeks_counted\": 4, \"weeks_with_no_hours\": 0, \"projected_total_hours\": 1206.9, \"projected_overrun_pct\": 0.6, \"projection_confidence\": \"high\", \"confidence_reason\": \"4 readable weeks with time logged in every one, 2.9% of entries filed after the period closed\", \"person_concentration_pct\": 41.7, \"people_count\": 4, \"run_rate_vs_baseline_pct\": 7.2, \"baseline_weekly_run_rate\": 28.08, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-31\", \"days_since_last_entry\": 0, \"period_entry_count\": 138, \"late_entry_count\": 4, \"late_entry_pct\": 2.9}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01PAx1kJp7EqwerBJNoqEBPW",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 21, \"name\": \"Claims Assessment\", \"client_name\": \"Fernhollow Retail Corporation\", \"fee_type\": \"fixed\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 206410.92, \"paid\": 206410.92, \"wip_unbilled\": 8315.98, \"cost_to_date\": 91499.1, \"billable_value_to_date\": 214726.9, \"ceiling_amount\": 324360.0, \"margin_pct\": 71.8, \"realisation_pct\": 88.0, \"dso_days\": 36.0, \"dso_baseline_days\": 34.5, \"payment_behaviour_change_pct\": 4.3}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3891,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  },
+  {
+    "engagement_id": 22,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 22\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01Uh4h7fZDzWRVT23ToMT5Yu",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 22,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_01J38gKHP9JkBC99RHVevRza",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 22,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01Uh4h7fZDzWRVT23ToMT5Yu",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 22, \"name\": \"Fleet Telemetry Implementation\", \"client_name\": \"Yarrowfield Agricultural Group\", \"sow_ref\": \"SOW-2025-022\", \"fee_type\": \"time_and_materials\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 2433.6, \"ceiling_hours\": 1720.0, \"burn_pct\": 141.5, \"hours_remaining\": -713.6, \"days_remaining\": 126, \"weekly_run_rate_4wk\": 50.1, \"weeks_counted\": 4, \"weeks_with_no_hours\": 0, \"projected_total_hours\": 3335.4, \"projected_overrun_pct\": 93.9, \"projection_confidence\": \"high\", \"confidence_reason\": \"4 readable weeks with time logged in every one, 2.1% of entries filed after the period closed\", \"person_concentration_pct\": 38.7, \"people_count\": 7, \"run_rate_vs_baseline_pct\": 0.1, \"baseline_weekly_run_rate\": 50.06, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-31\", \"days_since_last_entry\": 0, \"period_entry_count\": 280, \"late_entry_count\": 6, \"late_entry_pct\": 2.1}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01J38gKHP9JkBC99RHVevRza",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 22, \"name\": \"Fleet Telemetry Implementation\", \"client_name\": \"Yarrowfield Agricultural Group\", \"fee_type\": \"time_and_materials\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 462326.4, \"paid\": 416890.1, \"wip_unbilled\": 58266.8, \"cost_to_date\": 247827.8, \"billable_value_to_date\": 520593.2, \"ceiling_amount\": 467840.0, \"margin_pct\": 52.4, \"realisation_pct\": 88.1, \"dso_days\": 49.0, \"dso_baseline_days\": 48.1, \"payment_behaviour_change_pct\": 1.8}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3906,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  },
+  {
+    "engagement_id": 23,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 23\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01B3VTam2823G4zsc5QxqnnB",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 23,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_01PWLfkUCMwhq7G4oAXDwpqY",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 23,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01B3VTam2823G4zsc5QxqnnB",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 23, \"name\": \"Fleet Telemetry Programme\", \"client_name\": \"Stonebridge Media Holdings\", \"sow_ref\": \"SOW-2026-023\", \"fee_type\": \"fixed\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 1598.3, \"ceiling_hours\": 3480.0, \"burn_pct\": 45.9, \"hours_remaining\": 1881.7, \"days_remaining\": 205, \"weekly_run_rate_4wk\": 32.5, \"weeks_counted\": 4, \"weeks_with_no_hours\": 2, \"projected_total_hours\": 2550.1, \"projected_overrun_pct\": 0.0, \"projection_confidence\": \"low\", \"confidence_reason\": \"2 of the trailing 4 readable weeks have no time logged against this engagement\", \"person_concentration_pct\": 39.9, \"people_count\": 6, \"run_rate_vs_baseline_pct\": -52.6, \"baseline_weekly_run_rate\": 68.53, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-06\", \"days_since_last_entry\": 25, \"period_entry_count\": 46, \"late_entry_count\": 0, \"late_entry_pct\": 0.0}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01PWLfkUCMwhq7G4oAXDwpqY",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 23, \"name\": \"Fleet Telemetry Programme\", \"client_name\": \"Stonebridge Media Holdings\", \"fee_type\": \"fixed\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 117088.62, \"paid\": 117088.62, \"wip_unbilled\": 201246.78, \"cost_to_date\": 165488.1, \"billable_value_to_date\": 318335.4, \"ceiling_amount\": 761076.0, \"margin_pct\": 78.3, \"realisation_pct\": 87.5, \"dso_days\": 47.6, \"dso_baseline_days\": 48.4, \"payment_behaviour_change_pct\": -1.7}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3893,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  },
+  {
+    "engagement_id": 24,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 24\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01Tof8mhAoVcRf7UkLmyB3Wv",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 24,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_014fxWFxiM9GB77o1ciJ5yCv",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 24,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01Tof8mhAoVcRf7UkLmyB3Wv",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 24, \"name\": \"Grid Analytics Discovery\", \"client_name\": \"Granthorpe Health Corporation\", \"sow_ref\": \"SOW-2025-024\", \"fee_type\": \"time_and_materials\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 1835.1, \"ceiling_hours\": 2820.0, \"burn_pct\": 65.1, \"hours_remaining\": 984.9, \"days_remaining\": 125, \"weekly_run_rate_4wk\": 73.15, \"weeks_counted\": 4, \"weeks_with_no_hours\": 0, \"projected_total_hours\": 3141.4, \"projected_overrun_pct\": 11.4, \"projection_confidence\": \"high\", \"confidence_reason\": \"4 readable weeks with time logged in every one, 3.8% of entries filed after the period closed\", \"person_concentration_pct\": 37.2, \"people_count\": 5, \"run_rate_vs_baseline_pct\": 36.8, \"baseline_weekly_run_rate\": 53.48, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-31\", \"days_since_last_entry\": 0, \"period_entry_count\": 237, \"late_entry_count\": 9, \"late_entry_pct\": 3.8}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_014fxWFxiM9GB77o1ciJ5yCv",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 24, \"name\": \"Grid Analytics Discovery\", \"client_name\": \"Granthorpe Health Corporation\", \"fee_type\": \"time_and_materials\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 320370.4, \"paid\": 264683.2, \"wip_unbilled\": 57401.2, \"cost_to_date\": 201552.5, \"billable_value_to_date\": 377771.6, \"ceiling_amount\": 823440.0, \"margin_pct\": 46.6, \"realisation_pct\": 87.4, \"dso_days\": 32.5, \"dso_baseline_days\": 29.4, \"payment_behaviour_change_pct\": 10.4}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3902,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  },
+  {
+    "engagement_id": 25,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 25\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01CET9rY7LhRHYobnR2euchw",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 25,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_015fb4sip1K5YDYYAWXkQye1",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 25,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01CET9rY7LhRHYobnR2euchw",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 25, \"name\": \"Procurement Remediation\", \"client_name\": \"Ashcombe Utilities Collective\", \"sow_ref\": \"SOW-2025-025\", \"fee_type\": \"time_and_materials\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 2034.1, \"ceiling_hours\": 2400.0, \"burn_pct\": 84.8, \"hours_remaining\": 365.9, \"days_remaining\": 61, \"weekly_run_rate_4wk\": 35.18, \"weeks_counted\": 4, \"weeks_with_no_hours\": 0, \"projected_total_hours\": 2340.6, \"projected_overrun_pct\": 0.0, \"projection_confidence\": \"low\", \"confidence_reason\": \"13.1% of the period's entries were filed after the period closed\", \"person_concentration_pct\": 57.1, \"people_count\": 5, \"run_rate_vs_baseline_pct\": -15.3, \"baseline_weekly_run_rate\": 41.54, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-31\", \"days_since_last_entry\": 0, \"period_entry_count\": 99, \"late_entry_count\": 13, \"late_entry_pct\": 13.1}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_015fb4sip1K5YDYYAWXkQye1",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 25, \"name\": \"Procurement Remediation\", \"client_name\": \"Ashcombe Utilities Collective\", \"fee_type\": \"time_and_materials\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 433900.3, \"paid\": 350342.9, \"wip_unbilled\": 20131.7, \"cost_to_date\": 219791.5, \"billable_value_to_date\": 454032.0, \"ceiling_amount\": 667200.0, \"margin_pct\": 51.6, \"realisation_pct\": 87.9, \"dso_days\": 47.8, \"dso_baseline_days\": 52.8, \"payment_behaviour_change_pct\": -9.5}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3900,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  },
+  {
+    "engagement_id": 29,
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "engagement_id: 29\nrun_id: delivery-review-2026-08\nas_of_date: 2026-08-31\nperiod: 2026-08"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_01XyHZm8Mf7hWPz5GpmH9vMe",
+            "name": "get_engagement_burn",
+            "input": {
+              "engagement_id": 29,
+              "as_of_date": "2026-08-31",
+              "run_id": "delivery-review-2026-08"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_016iJUMFXvajZwaVTfRomwQy",
+            "name": "get_financials",
+            "input": {
+              "engagement_id": 29,
+              "period": "2026-08",
+              "run_id": "delivery-review-2026-08"
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_01XyHZm8Mf7hWPz5GpmH9vMe",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 29, \"name\": \"Pricing Optimisation\", \"client_name\": \"Northfield Retail Holdings\", \"sow_ref\": \"SOW-2025-029\", \"fee_type\": \"time_and_materials\", \"status\": \"active\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"hours_to_date\": 1878.2, \"ceiling_hours\": 3100.0, \"burn_pct\": 60.6, \"hours_remaining\": 1221.8, \"days_remaining\": 175, \"weekly_run_rate_4wk\": 64.53, \"weeks_counted\": 4, \"weeks_with_no_hours\": 0, \"projected_total_hours\": 3491.3, \"projected_overrun_pct\": 12.6, \"projection_confidence\": \"high\", \"confidence_reason\": \"4 readable weeks with time logged in every one, 4.2% of entries filed after the period closed\", \"person_concentration_pct\": 29.8, \"people_count\": 6, \"run_rate_vs_baseline_pct\": 40.2, \"baseline_weekly_run_rate\": 46.04, \"baseline_weeks_counted\": 8, \"last_entry_date\": \"2026-08-31\", \"days_since_last_entry\": 0, \"period_entry_count\": 189, \"late_entry_count\": 8, \"late_entry_pct\": 4.2}",
+            "is_error": false
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_016iJUMFXvajZwaVTfRomwQy",
+            "content": "{\"run_id\": \"delivery-review-2026-08\", \"total_count\": 1, \"returned_count\": 1, \"scoring_model_version\": \"v1.0\", \"engagement_id\": 29, \"name\": \"Pricing Optimisation\", \"client_name\": \"Northfield Retail Holdings\", \"fee_type\": \"time_and_materials\", \"period_start\": \"2026-08-01\", \"period_end\": \"2026-08-31\", \"as_of\": \"2026-08-31\", \"invoiced\": 375565.7, \"paid\": 327788.0, \"wip_unbilled\": 49180.2, \"cost_to_date\": 208270.0, \"billable_value_to_date\": 424745.9, \"ceiling_amount\": 948600.0, \"margin_pct\": 51.0, \"realisation_pct\": 87.9, \"dso_days\": 40.8, \"dso_baseline_days\": 37.8, \"payment_behaviour_change_pct\": 7.8}",
+            "is_error": false
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "done"
+          }
+        ]
+      }
+    ],
+    "text": "done",
+    "usage": {
+      "input_tokens": 3905,
+      "output_tokens": 199,
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0
+    },
+    "tools_called": [
+      "get_engagement_burn",
+      "get_financials"
+    ]
+  }
+]
