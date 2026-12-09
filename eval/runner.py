@@ -31,6 +31,7 @@ import os
 import shutil
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -107,6 +108,9 @@ class RunResult:
     declared_union: list[int] = field(default_factory=list)
     elapsed_s: float = 0.0
     overridden_skills: list[str] = field(default_factory=list)
+    # UTC, from the wall clock rather than perf_counter. The skill gate compares it with the
+    # pre-registration tag's date to show no run it decides on was made before the rule.
+    started_at: str = ""
 
     @property
     def cost(self) -> float:
@@ -120,6 +124,7 @@ class RunResult:
             "model": self.model,
             "provider": self.provider,
             "shape": self.shape,
+            "started_at": self.started_at,
             "turns": self.turns,
             "stopped": self.stopped,
             "final_text": self.final_text,
@@ -243,6 +248,7 @@ class Runner:
 
     async def run(self) -> RunResult:
         started = time.perf_counter()
+        started_at = datetime.now(timezone.utc).isoformat()
         toollog.forget()
 
         # The serial shape cannot run a triage sweep, and pretending otherwise would quietly
@@ -292,6 +298,7 @@ class Runner:
             model=self.model,
             provider=self.provider.name,
             overridden_skills=skills.overridden(self.variant),
+            started_at=started_at,
         )
 
         async with Client(mcp) as client:
