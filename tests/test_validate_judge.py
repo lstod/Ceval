@@ -196,7 +196,7 @@ def test_written_paths_are_repo_relative(monkeypatch, tmp_path, vj):
     assert result["summary"]["disagreements"]
     for run in runs:
         assert run.startswith("runs/")
-        assert "\\" not in run and "/Users/" not in run
+        assert "\\" not in run and not Path(run).is_absolute()
 
 
 def test_no_verdict_is_disagreement(monkeypatch, tmp_path, vj):
