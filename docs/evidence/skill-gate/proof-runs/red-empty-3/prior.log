@@ -1,0 +1,23 @@
+2026-12-09T03:58:16.4935300Z ##[group]Run bash bizdata/.github/skill-gate-prior.sh
+2026-12-09T03:58:16.4935610Z bash bizdata/.github/skill-gate-prior.sh
+2026-12-09T03:58:16.4965869Z shell: /usr/bin/bash -e {0}
+2026-12-09T03:58:16.4966032Z env:
+2026-12-09T03:58:16.4966348Z   BIZDATA_DSN: ***localhost:5433/bizdata
+2026-12-09T03:58:16.4966630Z   BIZDATA_READ_DSN: ***localhost:5433/bizdata
+2026-12-09T03:58:16.4966805Z   PYTHONUTF8: 1
+2026-12-09T03:58:16.4966985Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T03:58:16.4967251Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+2026-12-09T03:58:16.4967521Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T03:58:16.4967759Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T03:58:16.4968023Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T03:58:16.4968264Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+2026-12-09T03:58:16.4970240Z   GH_TOKEN: ***
+2026-12-09T03:58:16.4970473Z   KEY: 38a0fc6b2f14889a8b269c6b440486ebd43c445e90a513d95832ac19e50c2696
+2026-12-09T03:58:16.4970701Z   RUN_ID: 48224790914
+2026-12-09T03:58:16.4971010Z ##[endgroup]
+2026-12-09T03:58:17.0128115Z 0 earlier decision artifact(s) for this content
+2026-12-09T03:58:17.7089028Z skill-gate: no earlier failed decision for this content
+2026-12-09T03:58:22.3777993Z 9 earlier run(s) in the last 89 days, 1 job(s) whose decide step failed
+2026-12-09T03:58:23.0419847Z an earlier run for this exact content fired (run 48217003957); re-running cannot clear it
+2026-12-09T03:58:23.0420273Z   read from the job log of run 48217003957, attempt 1 (job 148007276330)
+2026-12-09T03:58:23.0433527Z ##[error]Process completed with exit code 1.

@@ -1,0 +1,20 @@
+2026-12-09T03:03:07.4527087Z ##[group]Run if [ "${RUN_ATTEMPT}" -gt 1 ]; then
+2026-12-09T03:03:07.4527580Z if [ "${RUN_ATTEMPT}" -gt 1 ]; then
+2026-12-09T03:03:07.4528006Z   echo "re-runs are not allowed; push a commit"
+2026-12-09T03:03:07.4528373Z   exit 1
+2026-12-09T03:03:07.4528590Z fi
+2026-12-09T03:03:07.4569942Z shell: /usr/bin/bash -e {0}
+2026-12-09T03:03:07.4570263Z env:
+2026-12-09T03:03:07.4570759Z   BIZDATA_DSN: ***localhost:5433/bizdata
+2026-12-09T03:03:07.4571329Z   BIZDATA_READ_DSN: ***localhost:5433/bizdata
+2026-12-09T03:03:07.4571698Z   PYTHONUTF8: 1
+2026-12-09T03:03:07.4572043Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T03:03:07.4572553Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+2026-12-09T03:03:07.4573102Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T03:03:07.4573564Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T03:03:07.4574034Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T03:03:07.4574535Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+2026-12-09T03:03:07.4574936Z   RUN_ATTEMPT: 2
+2026-12-09T03:03:07.4575186Z ##[endgroup]
+2026-12-09T03:03:07.4631933Z re-runs are not allowed; push a commit
+2026-12-09T03:03:07.4640726Z ##[error]Process completed with exit code 1.

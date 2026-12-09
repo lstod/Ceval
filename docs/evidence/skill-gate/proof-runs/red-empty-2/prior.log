@@ -1,0 +1,22 @@
+2026-12-09T03:28:07.9269947Z ##[group]Run bash bizdata/.github/skill-gate-prior.sh
+2026-12-09T03:28:07.9270278Z bash bizdata/.github/skill-gate-prior.sh
+2026-12-09T03:28:07.9294274Z shell: /usr/bin/bash -e {0}
+2026-12-09T03:28:07.9294479Z env:
+2026-12-09T03:28:07.9294798Z   BIZDATA_DSN: ***localhost:5433/bizdata
+2026-12-09T03:28:07.9295241Z   BIZDATA_READ_DSN: ***localhost:5433/bizdata
+2026-12-09T03:28:07.9295479Z   PYTHONUTF8: 1
+2026-12-09T03:28:07.9295700Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T03:28:07.9296216Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+2026-12-09T03:28:07.9296548Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T03:28:07.9296951Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T03:28:07.9297254Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-09T03:28:07.9297548Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+2026-12-09T03:28:07.9299633Z   GH_TOKEN: ***
+2026-12-09T03:28:07.9299916Z   KEY: 38a0fc6b2f14889a8b269c6b440486ebd43c445e90a513d95832ac19e50c2696
+2026-12-09T03:28:07.9300207Z   RUN_ID: 48221010603
+2026-12-09T03:28:07.9300382Z ##[endgroup]
+2026-12-09T03:28:08.3210766Z 0 earlier decision artifact(s) for this content
+2026-12-09T03:28:09.2003573Z skill-gate: no earlier failed decision for this content
+2026-12-09T03:28:11.9937943Z 7 earlier run(s) in the last 89 days, 1 job(s) whose decide step failed
+2026-12-09T03:28:12.7674047Z the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway
+2026-12-09T03:28:12.7714230Z ##[error]Process completed with exit code 1.
