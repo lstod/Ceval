@@ -1370,6 +1370,74 @@ def check_label_timing() -> None:
                 )
 
 
+# --- the judge on the set -----------------------------------------------------------------------
+
+# What `rubric.judge.judge()` records for a criterion it was asked about and did not answer.
+NO_VERDICT = "the judge returned no verdict for this criterion"
+
+
+def read_judge_log() -> list[dict[str, Any]]:
+    if not path(JUDGE_LOG).exists():
+        return []
+    return [json.loads(line) for line in path(JUDGE_LOG).read_text().splitlines() if line.strip()]
+
+
+def score(provider_name: str | None = None) -> dict[str, Any]:
+    """Judge each (run, batch) the set needs, once, appending each call as it returns.
+
+    Refuses before any provider exists unless the set is the committed one, the judge is the
+    frozen one and both labellers have finished every chunk: the judge reads nothing the
+    labellers could have been shown afterwards. A re-run skips every call already recorded.
+    """
+    from rubric import judge as judge_mod
+    from rubric.deterministic import Run
+
+    sha_gate()
+    frozen_sha = freeze_gate()["judge_sha"]
+    try:
+        check_labels()
+    except CheckFailed as exc:
+        raise Refused(f"the labels are not finished, so the judge does not run yet: {exc}") from exc
+
+    wanted: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for row in read_set():
+        wanted.setdefault((row["run"], row["batch"]), []).append(row)
+    done = {(r["run"], r["batch"]) for r in read_judge_log()}
+    todo = sorted(set(wanted) - done)
+
+    cost = 0.0
+    for run, batch in todo:
+        verdicts, usage, used = judge_mod.judge(
+            Run(path(run)), provider_name=provider_name, model=config.JUDGE, batches=[batch]
+        )
+        by_criterion = {v.criterion: v for v in verdicts}
+        call_cost = round(usage.cost(used), 6)
+        cost += call_cost
+        record = {
+            "run": run,
+            "batch": batch,
+            "judge_sha": frozen_sha,
+            "judge_model": used,
+            "scored_at": utc_now(),
+            "usage": usage.as_dict(),
+            "cost_usd": call_cost,
+            "verdicts": [
+                {
+                    "pair_id": row["pair_id"],
+                    "criterion": row["criterion"],
+                    "passed": by_criterion[row["criterion"]].passed,
+                    "judge_error": by_criterion[row["criterion"]].reason == NO_VERDICT,
+                    "reason": by_criterion[row["criterion"]].reason,
+                    "quotation": by_criterion[row["criterion"]].evidence,
+                }
+                for row in sorted(wanted[(run, batch)], key=lambda r: r["pair_id"])
+            ],
+        }
+        with path(JUDGE_LOG).open("a") as log:
+            log.write(json.dumps(record) + "\n")
+    return {"calls": len(todo), "already_recorded": len(set(wanted) & done), "cost_usd": round(cost, 6)}
+
+
 def report() -> tuple[str, str | None]:
     """(summary for stdout, warning for stderr or None). Never refuses: a moved judge only warns."""
     if not path(FREEZE).exists():

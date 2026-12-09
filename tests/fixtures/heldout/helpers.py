@@ -82,9 +82,15 @@ def add_sources(root: Path, seeds=(9016, 9017)) -> list[str]:
     return added
 
 
-def stage(root: Path, *, build: bool = False, commit_build: bool = True, build_date: str | None = None) -> Path:
+def stage(root: Path, *, build: bool = False, commit_build: bool = True, build_date: str | None = None,
+          labelled: bool = False, labels=None) -> Path:
     """A repository at `root` taken through freeze, the marked sources and the dry run, each
-    committed, and optionally the build. The caller has pointed heldout.ROOT at `root`."""
+    committed, then optionally the build and both labellers' attempts on every chunk.
+
+    `labels(labeller, chunk, ids)` gives a chunk's label rows; every case passes by default.
+    The caller has pointed heldout.ROOT at `root`. Build is dated 2026-12-09T09:00:30Z when
+    labelled, before the fixture transcripts' 10:05 UTC start.
+    """
     from rubric.validation import heldout
 
     init_repo(root)
@@ -96,12 +102,21 @@ def stage(root: Path, *, build: bool = False, commit_build: bool = True, build_d
     commit(root, "runs", "runs")
     heldout.dryrun()
     commit(root, "dry run", heldout.DRYRUN)
-    if build:
+    if build or labelled:
         heldout.build()
-        if commit_build:
+        if commit_build or labelled:
             commit(root, "build", heldout.SET, heldout.SHA, heldout.BUILD, heldout.COPIES, heldout.BLIND,
-                   date=build_date)
+                   date=build_date or (BUILD_DATE if labelled else None))
+    if labelled:
+        for labeller in heldout.LABELLERS:
+            for n, ids in heldout.read_chunks().items():
+                rows = labels(labeller, int(n), ids) if labels else None
+                session(root.parent / "sessions", labeller, int(n), labels=rows)
+        commit(root, "labels", heldout.LABELS)
     return root
+
+
+BUILD_DATE = "2026-12-09T09:00:30Z"
 
 
 TRANSCRIPTS = FIXTURES / "transcripts"

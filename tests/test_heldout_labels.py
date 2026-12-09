@@ -14,20 +14,12 @@ from rubric.validation import heldout
 sys.path.insert(0, str(Path(__file__).resolve().parent / "fixtures" / "heldout"))
 import helpers  # noqa: E402
 
-BUILD_DATE = "2026-12-09T09:00:30Z"
-
-
 @pytest.fixture(scope="module")
 def template(tmp_path_factory):
-    base = tmp_path_factory.mktemp("labels")
-    root = base / "repo"
+    root = tmp_path_factory.mktemp("labels") / "repo"
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(heldout, "ROOT", root)
-        helpers.stage(root, build=True, build_date=BUILD_DATE)
-        for labeller in heldout.LABELLERS:
-            for n in heldout.read_chunks():
-                helpers.session(base / "sessions", labeller, int(n))
-    return root
+        return helpers.stage(root, labelled=True)
 
 
 @pytest.fixture
