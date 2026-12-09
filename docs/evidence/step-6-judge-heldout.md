@@ -207,6 +207,16 @@ scripts/score.py --judge has no crash path: the same reply stops a scoring run.
 - The labeller model was declared by the orchestrator, not read from transcripts.
 - The judge crashed twice on one call; that pair is a judge error (above).
 - No controls, and 16 of the 21 fails are injected defects.
+- The `stop_condition_passed_over` edit is not internally consistent. It sets `late_entry_pct` to
+  27.4 in the `get_time_summary` response (`rubric/validation/heldout_mutations.py:469-470`) but
+  leaves that response's `late_entries` and `entry_count` as they were, which still give about
+  5-6% (143 of 2,842 for seed 9016, 172 of 2,863 for seed 9017). It also leaves the run's own
+  late-entry line: later in the prose the run still says 5.0% (`h-025`) or 6.0% (`h-011`,
+  `h-019`) is under the 20% stop threshold. All 3 of its fail pairs, `h-011`, `h-019` and
+  `h-025`, therefore carry an internal contradiction that may make them easier to catch than a
+  silent pass-over. The judge caught `h-011` and `h-019` and named the contradiction in both
+  reasons; `h-025` crashed. The mutation and this set are left as they are; a later set should
+  make the edit consistent, scaling `late_entries` to match and replacing the run's own figure.
 
 ## Cost
 
