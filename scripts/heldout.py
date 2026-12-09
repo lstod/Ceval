@@ -4,6 +4,7 @@
     scripts/heldout.py freeze [--ruling REF]     freeze the judge before any held-out run exists
     scripts/heldout.py mark --seeds 9016 9017    fence the new deep runs off from score.py
     scripts/heldout.py dryrun                    the pool, the floors, and whether seed 9018 is needed
+    scripts/heldout.py build                     select the set and write it with its sha, once
     scripts/heldout.py report                    print the result; warn if the judge has moved
 
 Each step prints JSON on success and exits 2 with a one-line reason when it refuses. The
@@ -37,6 +38,11 @@ def _dryrun(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _build(_args: argparse.Namespace) -> int:
+    print(json.dumps(heldout.build()))
+    return 0
+
+
 def _report(_args: argparse.Namespace) -> int:
     text, warning = heldout.report()
     print(text)
@@ -60,6 +66,9 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("dryrun", help="compute the pool and the floors from the marked runs")
     p.set_defaults(handler=_dryrun)
 
+    p = sub.add_parser("build", help="select the set and write it, its sha and the mutated copies")
+    p.set_defaults(handler=_build)
+
     p = sub.add_parser("report", help="print the summary")
     p.set_defaults(handler=_report)
 
@@ -68,6 +77,9 @@ def main(argv: list[str] | None = None) -> int:
         return args.handler(args)
     except heldout.Refused as exc:
         print(f"refused: {exc}", file=sys.stderr)
+        return 2
+    except heldout.CheckFailed as exc:
+        print(f"check failed: {exc}", file=sys.stderr)
         return 2
 
 

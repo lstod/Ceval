@@ -102,6 +102,21 @@ def head() -> str:
     return _git("rev-parse", "HEAD").stdout.strip()
 
 
+def resolve(rel: str) -> str:
+    """The one commit that added `rel`, checked as Format §`$freeze` and `$build` requires.
+
+    An empty or multi-line answer would make a later `<commit>..HEAD` diff silently empty, so
+    either is a failure rather than a value.
+    """
+    done = _git("log", "--diff-filter=A", "--format=%H", "--", rel, check=False)
+    lines = [line for line in done.stdout.splitlines() if line.strip()]
+    if done.returncode != 0 or len(lines) != 1:
+        raise CheckFailed(f"cannot resolve the commit adding {rel}")
+    if _git("rev-parse", "-q", "--verify", f"{lines[0]}^{{commit}}", check=False).returncode != 0:
+        raise CheckFailed(f"cannot resolve the commit adding {rel}")
+    return lines[0]
+
+
 # --- the judge's identity ---------------------------------------------------------------------
 
 
@@ -724,15 +739,19 @@ def check_schema(rows: list[dict[str, Any]], *, check_paths: bool = True) -> Non
         raise CheckFailed("schema: rows are not ordered by pair_id")
 
 
-def check_set(rows: list[dict[str, Any]] | None = None, n_chunks: int | None = None) -> None:
-    """AC-11 and AC-12 over heldout.jsonl (or `rows`). Returns None; raises CheckFailed."""
+def check_set(rows: list[dict[str, Any]] | None = None, n_chunks: int | None = None,
+              *, check_paths: bool = True) -> None:
+    """AC-11 and AC-12 over heldout.jsonl (or `rows`). Returns None; raises CheckFailed.
+
+    `build` checks with `check_paths=False` before it writes the copies the rows name.
+    """
     if rows is None:
         if not path(SET).exists():
             raise CheckFailed(f"{SET} does not exist")
         rows = read_set()
     if n_chunks is None:
         n_chunks = len(read_chunks())
-    check_schema(rows)
+    check_schema(rows, check_paths=check_paths)
     for row in rows:
         if row["chunk"] > n_chunks:
             raise CheckFailed(f"schema: {row['pair_id']} is in chunk {row['chunk']} of {n_chunks}")
@@ -833,6 +852,93 @@ def dryrun() -> dict[str, Any]:
         "chunks": None if isinstance(chunks, str) else len(chunks),
     }
     return {**{k: record[k] for k in ("seeds", "pool", "floors", "seed_9018")}, "planned": planned}
+
+
+def _blind_ids(keys: list[str]) -> dict[str, str]:
+    """`c-` + 8 hex of an HMAC under a key that is never stored, so no id can be traced back."""
+    import hmac
+    import secrets
+
+    while True:
+        key = secrets.token_bytes(32)
+        ids = {k: "c-" + hmac.new(key, k.encode("utf-8"), hashlib.sha256).hexdigest()[:8] for k in keys}
+        if len(set(ids.values())) == len(ids):
+            return ids
+
+
+def build() -> dict[str, Any]:
+    """Select the set and write it with its sha, its record and the mutated copies it names.
+
+    Writes nothing until every check has passed, and never over an earlier build: a second
+    build would be a second draw, and the first one's labels would describe neither.
+    """
+    from rubric.validation import heldout_mutations as hm
+
+    freeze_gate()
+    freeze_commit = resolve(FREEZE)
+    committed = _git_bytes("show", f"HEAD:{DRYRUN}")
+    if committed is None or not path(DRYRUN).exists() or path(DRYRUN).read_bytes() != committed:
+        raise Refused(f"{DRYRUN} is not committed as it stands; run dryrun and commit it first")
+    dry = json.loads(committed)
+    dryrun_commit = _git("log", "-1", "--format=%H", "--", DRYRUN).stdout.strip()
+
+    sources = marked_sources()
+    metas = [source_meta(rel) for rel in sources]
+    seeds = sorted({m["seed"] for m in metas})
+    if dry.get("seeds") != seeds:
+        raise Refused(f"{DRYRUN} seeds {dry.get('seeds')} differ from the marked runs' seeds {seeds}")
+    for rel in (SET, SHA, BUILD, COPIES, BLIND):
+        if path(rel).exists():
+            raise Refused(f"{rel} exists; build never writes over an earlier build")
+
+    candidates, not_applicable = pool(sources)
+    selected, chunks = plan(candidates)
+    if isinstance(chunks, str):
+        raise CheckFailed(f"rule grouping: {chunks}")
+    blind = _blind_ids([c["key"] for c in selected])
+    rows = to_rows(selected, chunks, blind.__getitem__)
+    check_set(rows, len(chunks), check_paths=False)
+
+    for c in selected:
+        if c["mutation"]:
+            hm.write_copy(hm.BY_NAME[c["mutation"]], path(c["source_run"]), path(c["run"]))
+    data = "".join(json.dumps(row) + "\n" for row in rows).encode("utf-8")
+    path(SET).write_bytes(data)
+    path(SHA).write_text(f"{sha256_bytes(data)}  {SET}\n")
+    check_set(rows, len(chunks))
+
+    record = {
+        "judge_sha": frozen()["judge_sha"],
+        "freeze_commit": freeze_commit,
+        "dryrun_commit": dryrun_commit,
+        "built_at": utc_now(),
+        "salt": SALT,
+        "sources": [{"run": m["run"], "seed": m["seed"], "variant": m["variant"], "model": m["model"],
+                     "cost_usd": m["cost_usd"], "halted": m["halted"]} for m in metas],
+        "deep_runs_cost_usd": round(sum(m["cost_usd"] for m in metas), 6),
+        "pool": {
+            "natural": sum(c["origin"] == "natural" for c in candidates),
+            "injected_defect": sum(c["origin"] == "injected_defect" for c in candidates),
+            "injected_control": sum(c["origin"] == "injected_control" for c in candidates),
+            "not_applicable": not_applicable,
+        },
+        "selected": {
+            "pairs": len(rows),
+            "by_origin": _counts(rows, "origin"),
+            "by_construct_class": _counts(rows, "construct_class"),
+            "by_criterion": _counts(rows, "criterion"),
+            "condition_absent": sum(r["condition_absent"] for r in rows),
+        },
+        "chunks": {
+            "count": len(chunks),
+            "max_cases": CHUNK_MAX_CASES,
+            "max_chars": CHUNK_MAX_CHARS,
+            "chars": {str(n): sum(c["chars"] for c in ch) for n, ch in enumerate(chunks, start=1)},
+        },
+    }
+    path(BUILD).write_text(json.dumps(record, indent=2) + "\n")
+    return {"pairs": len(rows), "by_origin": record["selected"]["by_origin"], "chunks": len(chunks),
+            "sha256": sha256_bytes(data)}
 
 
 def report() -> tuple[str, str | None]:

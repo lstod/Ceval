@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import random
+import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -530,3 +531,180 @@ def test_cli_dryrun_prints_the_record(sources, capsys):
     assert helpers.cli().main(["dryrun"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["seed_9018"]["needed"] is False
+
+
+# --- resolve and build ---------------------------------------------------------------------------
+
+
+def test_resolve_names_the_one_adding_commit(tmp_path, monkeypatch):
+    root = helpers.init_repo(tmp_path / "repo")
+    monkeypatch.setattr(heldout, "ROOT", root)
+    with pytest.raises(heldout.CheckFailed, match="cannot resolve the commit adding a.txt"):
+        heldout.resolve("a.txt")
+    (root / "a.txt").write_text("1\n")
+    added = helpers.commit(root, "add", "a.txt")
+    (root / "a.txt").write_text("2\n")
+    helpers.commit(root, "edit", "a.txt")
+    assert heldout.resolve("a.txt") == added
+
+    helpers.git(root, "rm", "-q", "a.txt")
+    helpers.git(root, "commit", "-q", "-m", "remove")
+    (root / "a.txt").write_text("3\n")
+    helpers.commit(root, "add again", "a.txt")
+    with pytest.raises(heldout.CheckFailed, match="cannot resolve"):
+        heldout.resolve("a.txt")
+
+
+@pytest.fixture
+def staged(tmp_path, monkeypatch):
+    """Frozen, sources marked and committed, dry run committed: ready for build."""
+    root = helpers.init_repo(tmp_path / "repo")
+    monkeypatch.setattr(heldout, "ROOT", root)
+    helpers.in_sample(root)
+    heldout.freeze()
+    helpers.commit(root, "freeze", heldout.IN_SAMPLE, heldout.FREEZE)
+    helpers.add_sources(root)
+    heldout.mark(list(SEEDS))
+    helpers.commit(root, "runs", "runs")
+    heldout.dryrun()
+    helpers.commit(root, "dry run", heldout.DRYRUN)
+    return root
+
+
+def _tree(root: Path) -> set[str]:
+    return {p.relative_to(root).as_posix() for p in root.rglob("*") if ".git" not in p.parts}
+
+
+def test_build_writes_the_set_its_sha_and_its_record(staged):
+    out = heldout.build()
+    rows = heldout.read_set()
+    record = json.loads((staged / heldout.BUILD).read_text())
+    assert out["pairs"] == len(rows) == record["selected"]["pairs"] >= 30
+    assert heldout.check_set(rows, record["chunks"]["count"]) is None
+
+    data = (staged / heldout.SET).read_bytes()
+    assert (staged / heldout.SHA).read_text() == f"{heldout.sha256_bytes(data)}  {heldout.SET}\n"
+    assert [r["pair_id"] for r in rows] == sorted(r["pair_id"] for r in rows)
+
+    assert record["freeze_commit"] == heldout.resolve(heldout.FREEZE)
+    assert record["dryrun_commit"] == helpers.git(staged, "log", "-1", "--format=%H", "--", heldout.DRYRUN)
+    assert record["judge_sha"] == heldout.judge_sha()
+    assert record["salt"] == heldout.SALT
+    assert [s["run"] for s in record["sources"]] == heldout.marked_sources()
+    costs = [json.loads((staged / s["run"] / "run.json").read_text())["cost_usd"] for s in record["sources"]]
+    assert [s["cost_usd"] for s in record["sources"]] == costs
+    assert record["deep_runs_cost_usd"] == round(sum(costs), 6)
+    assert all(s["model"] == "claude-sonnet-5-5" and s["halted"] is False for s in record["sources"])
+    assert record["selected"]["by_origin"] == heldout._counts(rows, "origin")
+    assert record["selected"]["by_construct_class"] == heldout._counts(rows, "construct_class")
+    assert record["selected"]["condition_absent"] == sum(r["condition_absent"] for r in rows)
+    assert record["chunks"]["count"] == len({r["chunk"] for r in rows})
+    assert all(n <= heldout.CHUNK_MAX_CHARS for n in record["chunks"]["chars"].values())
+    assert any(x["mutation"] == "trigger_list_dropped" for x in record["pool"]["not_applicable"])
+
+
+def test_build_copies_carry_their_edit_and_keep_the_variant(staged):
+    from rubric.deterministic import Run
+    from rubric.judge import evidence_for
+
+    heldout.build()
+    injected = [r for r in heldout.read_set() if r["mutation"]]
+    assert injected
+    copies = {p.parent.relative_to(staged).as_posix() for p in (staged / heldout.COPIES).rglob("run.json")}
+    assert copies == {r["run"] for r in injected}
+    for row in injected:
+        assert row["run"] == f"{heldout.COPIES}/{row['mutation']}/{row['variant']}/{row['seed']}"
+        meta = json.loads((staged / row["run"] / "run.json").read_text())
+        assert (meta["variant"], meta["seed"]) == (row["variant"], row["seed"])
+        before = evidence_for(Run(staged / row["source_run"]), row["batch"])
+        after = evidence_for(Run(staged / row["run"]), row["batch"])
+        assert after != before
+
+
+@pytest.mark.parametrize("rel", [
+    heldout.SET, heldout.SHA, heldout.BUILD, f"{heldout.COPIES}/union_unstated/baseline/9016/run.json",
+    f"{heldout.BLIND}/chunks.json",
+])
+def test_refuses_existing(staged, rel, capsys):
+    helpers.write_json(staged / rel, {})
+    before = _tree(staged)
+    assert helpers.cli().main(["build"]) == 2
+    assert _tree(staged) == before
+    assert "never writes over an earlier build" in capsys.readouterr().err
+
+
+def test_build_refuses_without_a_committed_dry_run(staged, capsys):
+    (staged / heldout.DRYRUN).write_text((staged / heldout.DRYRUN).read_text() + " ")
+    assert helpers.cli().main(["build"]) == 2
+    assert "is not committed as it stands" in capsys.readouterr().err
+    assert not (staged / heldout.SET).exists()
+
+
+def test_build_refuses_when_the_dry_run_seeds_differ_from_the_marked_runs(staged, capsys):
+    for variant in config.VARIANTS:
+        d = staged / heldout.source_rel(variant, 9018)
+        helpers.write_json(d / "run.json", {"seed": 9018, "variant": variant, "model": "claude-sonnet-5-5",
+                                            "cost_usd": 0.8, "stopped": "model ended its turn"})
+        (d / heldout.MARKER).write_text(heldout.MARKER_TEXT)
+    assert helpers.cli().main(["build"]) == 2
+    assert "seeds [9016, 9017] differ from the marked runs' seeds [9016, 9017, 9018]" in capsys.readouterr().err
+    assert not (staged / heldout.SET).exists()
+
+
+def test_build_refuses_a_moved_judge(staged, monkeypatch, capsys):
+    monkeypatch.setattr(config, "JUDGE", "claude-opus-4-1")
+    assert helpers.cli().main(["build"]) == 2
+    assert "differs from frozen" in capsys.readouterr().err
+    assert not (staged / heldout.SET).exists()
+
+
+def test_build_exits_2_naming_the_first_unmet_rule_and_writes_nothing(staged, monkeypatch, capsys):
+    monkeypatch.setitem(heldout.FLOORS, "natural_min", 40)
+    before = _tree(staged)
+    assert helpers.cli().main(["build"]) == 2
+    assert "check failed: rule natural_min" in capsys.readouterr().err
+    assert _tree(staged) == before
+
+
+def test_build_succeeds_with_score_judge_and_label_files_unreadable(staged):
+    blocked = [staged / heldout.SCORES, staged / heldout.JUDGE_LOG]
+    for p in blocked:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("not json\n")
+        p.chmod(0)
+    try:
+        assert heldout.build()["pairs"] >= 30
+    finally:
+        for p in blocked:
+            p.chmod(0o644)
+
+
+def test_build_selection_is_the_same_in_two_builds_apart_from_blind_ids(staged, tmp_path, monkeypatch):
+    heldout.build()
+    first = heldout.read_set()
+    other = helpers.init_repo(tmp_path / "other")
+    monkeypatch.setattr(heldout, "ROOT", other)
+    helpers.in_sample(other)
+    heldout.freeze()
+    helpers.commit(other, "freeze", heldout.IN_SAMPLE, heldout.FREEZE)
+    helpers.add_sources(other)
+    heldout.mark(list(SEEDS))
+    helpers.commit(other, "runs", "runs")
+    heldout.dryrun()
+    helpers.commit(other, "dry run", heldout.DRYRUN)
+    heldout.build()
+    second = heldout.read_set()
+    strip = lambda rows: [{k: v for k, v in r.items() if k != "blind_id"} for r in rows]  # noqa: E731
+    assert strip(first) == strip(second)
+    assert {r["blind_id"] for r in first} != {r["blind_id"] for r in second}
+
+
+def test_committed_heldout_schema(monkeypatch):
+    """AC-12 on the committed set. Skipped until the build commit lands; T22 requires it to pass."""
+    if subprocess.run(["git", "cat-file", "-e", f"HEAD:{heldout.SHA}"], cwd=helpers.CEVAL,
+                      capture_output=True).returncode != 0:
+        pytest.skip(f"{heldout.SHA} is not in HEAD")
+    monkeypatch.setattr(heldout, "ROOT", helpers.CEVAL)
+    rows = heldout.read_set()
+    heldout.check_schema(rows)
+    heldout.check_set(rows)
