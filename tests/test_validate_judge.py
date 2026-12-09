@@ -156,6 +156,16 @@ def test_default_source_from_another_directory(monkeypatch, tmp_path, vj):
     assert len({c["run"] for c in stub.calls}) == 11
 
 
+def test_relative_labels_resolve_against_the_repo(monkeypatch, tmp_path, vj):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(judge_mod, "judge", Stub(vj))
+    out = tmp_path / "out.json"
+
+    assert _run(monkeypatch, vj, "--labels", "rubric/validation/labels.jsonl", "--out", out) == 0
+    rows = json.loads(out.read_text())["rows"]
+    assert sum(r["kind"] == "hand" for r in rows) == 7
+
+
 def test_in_place_no_writes_under_runs(monkeypatch, tmp_path, vj):
     before = _hash_runs()
     monkeypatch.setattr(judge_mod, "judge", Stub(vj))

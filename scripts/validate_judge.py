@@ -114,7 +114,7 @@ def main() -> int:
     pairs: list[dict] = []
 
     # 1. Hand labels on real runs.
-    for label in load_labels(args.labels):
+    for label in load_labels(_absolute(args.labels)):
         pairs.append({**label, "run": _relative(_absolute(label["run"])), "kind": "hand"})
 
     # 2. Injected defects, one stored run per mutation, read in place. The source's seed
