@@ -9,10 +9,17 @@ The harness answers one question: **when the workflow changes, does the output g
 where?**
 
 ```bash
-scripts/sweep.py --mode triage --variants baseline regression   # the headline, $1.49
+scripts/sweep.py --mode triage --variants baseline regression   # the headline, 30 runs, $2.94
 scripts/score.py --report                                       # table + chart
 scripts/sweep.py --mode deep --shape serial --seeds 9001        # Cowork's actual shape
 ```
+
+**Model change, 2026-12-08.** The runner and the judge moved from Sonnet 4.5 to
+`claude-sonnet-5-5`, because the Anthropic API now returns 404 for Sonnet 4.5. The judge's
+tool choice changed with it, a call change, not prompt retuning: Sonnet 5.5 refuses forced
+tool choice. The fan-out legs stay on Haiku 4.5. Everything under "What it found" was
+measured on Sonnet 4.5 and is kept as recorded.
+Details: [`docs/evidence/step-q4-model-swap.md`](docs/evidence/step-q4-model-swap.md).
 
 ---
 
@@ -179,7 +186,8 @@ version did exactly that.
 **Tier two is Claude-as-judge**, for the twelve criteria that need reading: is the cause
 grounded in something a tool returned, or is it a story? Is a low-confidence projection
 carrying its reason? Are there adjectives on the numbers? Twelve criteria in three batched
-calls, structured output forced through a tool schema, roughly $0.19 per run.
+calls, structured output forced through a tool schema (on Sonnet 5.5, auto tool choice plus
+an instruction to call the tool; see step-q4-model-swap), roughly $0.19 per run on Sonnet 4.5.
 
 Judge calls run through the same provider seam as everything else. **In practice they ran on
 the Anthropic API, not Bedrock** — the AWS account is under an account-level hold, so
@@ -199,13 +207,16 @@ specific way, where the label records what was done to the file.
 
 Two numbers come out, and reporting only the first would be dishonest:
 
-| agreement | sensitivity | specificity |
-|---|---|---|
-| 93% (14/15) | 11/11 defects caught | 3/4 correct behaviours left alone |
+| judge | agreement | sensitivity | specificity | status |
+|---|---|---|---|---|
+| Sonnet 4.5 | 93% (14/15) | 11/11 defects caught | 3/4 correct behaviours left alone | in-sample; not reproducible: model retired (404) |
+| Sonnet 5.5 | 93% (14/15) | 10/11 defects caught | 4/4 correct behaviours left alone | in-sample; no missing verdicts, $0.67 |
 
 A judge that fails everything has perfect sensitivity and is worthless, which is what the
-second column is for. The figure is **in-sample** — the prompts were revised four times
-against these same pairs — so a held-out set is the first thing to build next.
+specificity column is for. Both figures are **in-sample** — the prompts were revised four times
+against these same pairs on Sonnet 4.5 — so a held-out set is the first thing to build next.
+The two models miss different pairs, in opposite directions
+([`step-q4-model-swap`](docs/evidence/step-q4-model-swap.md)).
 
 Validating it found four bugs, and **two were in the validation harness rather than the
 judge**. The worst: mutated runs were being stored with `variant` set to the name of their own
@@ -285,7 +296,7 @@ unenumerated one is a guess.
 This decided the sweep. On seed 9001 Haiku failed to examine the concentrated engagement,
 which *is* the A/B's headline metric — so a Haiku baseline would have a noise floor the size
 of the effect, and the chart would measure the runner rather than the Skill edit. Both sweeps
-run on Sonnet.
+ran on Sonnet 4.5.
 
 The useful corollary: Haiku's fan-out legs were clean on all three seeds. Triage needs the
 larger model; the legs, which are where the token volume is and which are specified to compute
@@ -360,8 +371,9 @@ client actually wants to buy.
 
 ### A held-out set for the judge
 
-93% agreement is in-sample — the criterion prompts were revised four times against the same 15
-pairs. A set of pairs never used for tuning would give a number worth quoting.
+Both judge figures are in-sample — 93% (14/15) on Sonnet 4.5 and 93% (14/15) on Sonnet 5.5 —
+because the criterion prompts were revised four times against the same 15 pairs. A set of pairs
+never used for tuning would give a number worth quoting.
 
 ### Sonnet triage with Haiku legs
 
@@ -385,25 +397,28 @@ usage recorded on each run rather than an estimate written by hand.
 
 | | runs | USD |
 |---|---|---|
-| triage sweep — 15 seeds x 2 variants | 30 | $1.49 |
+| triage sweep — 15 seeds x 2 variants | 30 | $2.94 |
 | deep sweep — 3 seeds x 2 variants | 6 | $5.83 |
 | the Haiku gate | 3 | $0.99 |
 | reference runs — no model | 15 | $0.00 |
 | tier one — every run, all 555 scores | — | $0.00 |
 | serial shape, one run | 1 | $1.12 |
 | **sweeps total** | **55** | **$10.88** |
-| judge validation, three rounds | — | ~$2.34 |
+| judge validation, three rounds, Sonnet 4.5 | — | ~$2.34 |
+| judge validation, Sonnet 5.5, one round | — | $0.67 |
 
-The whole project, including the discarded runs from before the model was added to the run
-path, came in under $15.
+Everything above the Sonnet 5.5 row was spent on Sonnet 4.5. That project, including the
+discarded runs from before the model was added to the run path, came in under $15; the move
+to Sonnet 5.5 added $0.68, itemised in
+[`docs/evidence/step-q4-model-swap.md`](docs/evidence/step-q4-model-swap.md).
 
 Two things keep this down. Prompt caching was wired in from the first run rather than added
-later — the system prompt is Skills and tool schemas, static across every turn, and cache
-reads bill at roughly a tenth of input. On the triage sweep 857k of the 1.19M input tokens
-were cache reads, which is 72%.
+later — the system prompt is Skills and tool schemas, static across every turn, and on
+Sonnet 4.5 cache reads bill at roughly a tenth of input. Across both arms of the triage sweep
+1.67M of the 2.32M input tokens were cache reads, which is 72%.
 
 And the triage sweep stops once the union is declared, at turn four of thirteen. That is why
-the headline metric across 30 runs costs $1.49 while the six deep runs that verify the chain
+the headline metric across 30 runs costs $2.94 while the six deep runs that verify the chain
 behind it cost $5.83. The metric that gets measured fifteen times a side is the cheap one, by
 construction.
 
@@ -422,7 +437,7 @@ docs/        evidence/, in-a-client-environment.md, recording-script.md
 ```
 
 Three scripts are gates rather than features, and they run before anything that costs money:
-`check_bridge.py` (32 assertions — BizData imports, tool schemas, provider reachability),
+`check_bridge.py` (33 assertions — BizData imports, tool schemas, provider reachability),
 `check_sandbox.py` (26 — drives the entire process with no model), and `check_sweeps.py`
 (13 — the two sweeps cannot drift, the two shapes differ in exactly the ways claimed, the
 regression variant differs in exactly one file).
