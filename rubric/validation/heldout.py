@@ -56,6 +56,15 @@ EVIDENCE = "docs/evidence/step-6-judge-heldout.md"
 # judge nobody asked to measure.
 FROZEN_MODEL = "claude-sonnet-5-5"
 
+# Outside the 9001-9015 the prompts were tuned on, and outside BizData's own fixture seeds.
+HELDOUT_SEEDS = (9016, 9017, 9018)
+SOURCE_SLUG = "sonnet-5-5"
+MARKER = "HELDOUT"
+MARKER_TEXT = (
+    "held-out source run (judge-heldout); never score with scripts/score.py; "
+    "see rubric/validation/heldout.jsonl\n"
+)
+
 TS_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -206,6 +215,36 @@ def freeze_gate() -> dict[str, Any]:
     if record.get("in_sample_no_verdict", 0) > 0 and not record.get("no_verdict_ruling"):
         raise Refused(f"{FREEZE} records in-sample missing verdicts and no ruling")
     return record
+
+
+# --- the source runs --------------------------------------------------------------------------
+
+
+def source_rel(variant: str, seed: int) -> str:
+    return f"runs/{variant}/deep/fanout/{SOURCE_SLUG}/{seed}"
+
+
+def mark(seeds: list[int]) -> dict[str, Any]:
+    """Fence the new deep runs off from scripts/score.py, both variants per seed.
+
+    Every directory is checked before any marker is written, so a refusal leaves none behind.
+    """
+    targets = [source_rel(v, s) for s in seeds for v in config.VARIANTS]
+    for rel in targets:
+        if not (path(rel) / "run.json").exists():
+            raise Refused(f"{rel} has no run.json; sweep it before marking it")
+        if (path(rel) / MARKER).exists():
+            raise Refused(f"{rel} is already marked {MARKER}")
+    for rel in targets:
+        (path(rel) / MARKER).write_text(MARKER_TEXT)
+    return {"marked": targets}
+
+
+def marked_sources() -> list[str]:
+    return sorted(
+        p.parent.relative_to(ROOT).as_posix()
+        for p in ROOT.glob(f"runs/*/deep/fanout/{SOURCE_SLUG}/*/{MARKER}")
+    )
 
 
 def report() -> tuple[str, str | None]:

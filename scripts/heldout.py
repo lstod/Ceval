@@ -2,6 +2,7 @@
 """Measure the judge on a held-out labelled set, one step per subcommand.
 
     scripts/heldout.py freeze [--ruling REF]     freeze the judge before any held-out run exists
+    scripts/heldout.py mark --seeds 9016 9017    fence the new deep runs off from score.py
     scripts/heldout.py report                    print the result; warn if the judge has moved
 
 Each step prints JSON on success and exits 2 with a one-line reason when it refuses. The
@@ -25,6 +26,11 @@ def _freeze(args: argparse.Namespace) -> int:
     return 0
 
 
+def _mark(args: argparse.Namespace) -> int:
+    print(json.dumps(heldout.mark(args.seeds)))
+    return 0
+
+
 def _report(_args: argparse.Namespace) -> int:
     text, warning = heldout.report()
     print(text)
@@ -40,6 +46,10 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("freeze", help="write heldout-freeze.json")
     p.add_argument("--ruling", default=None, help="run-log reference of a gate ruling on missing verdicts")
     p.set_defaults(handler=_freeze)
+
+    p = sub.add_parser("mark", help="write the HELDOUT marker into each new source run")
+    p.add_argument("--seeds", type=int, nargs="+", required=True)
+    p.set_defaults(handler=_mark)
 
     p = sub.add_parser("report", help="print the summary")
     p.set_defaults(handler=_report)
