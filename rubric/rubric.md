@@ -1,7 +1,7 @@
 # The rubric
 
-Two tiers. Tier one is deterministic and needs no model; tier two is Sonnet 4.5 grading what
-a deterministic check cannot reach.
+Two tiers. Tier one is deterministic and needs no model; tier two is Sonnet 5.5 grading what
+a deterministic check cannot reach (Sonnet 4.5 until it was retired).
 
 The rubric is not invented. BizData's
 [`house-format/assets/self-check.md`](../../BizData/plugin/skills/house-format/assets/self-check.md)
@@ -136,15 +136,19 @@ failures a Cowork run would hide.
 
 ## The judge
 
-Sonnet 4.5, against runs produced by Haiku 4.5. A model grading its own output shares the
-blind spots that caused the failure, so the tiers differ deliberately.
+Sonnet 5.5, against runs produced by Sonnet 5.5: the judge and the runner are the same model.
+That is not new — every recorded Sonnet run was Sonnet 4.5 judged by Sonnet 4.5 — but a model
+grading its own output shares the blind spots that caused the failure, so the tiers differ
+deliberately, and anything with a checkable answer stays in tier one.
 
 Twelve criteria in **three calls**, grouped by the evidence they need rather than by theme.
 The evidence is the expensive part and is identical within a batch, so twelve separate calls
 would pay for it twelve times.
 
 Structured output goes through a real `score` tool with `force_tool` set, not through
-prompted JSON. Prompted JSON fails a few percent of the time in ways indistinguishable from
+prompted JSON. (On the Anthropic path with Sonnet 5.5, which answers forced tool choice with a
+400, the same tool is requested by instruction under auto tool choice; see
+[`step-q4-model-swap`](../docs/evidence/step-q4-model-swap.md).) Prompted JSON fails a few percent of the time in ways indistinguishable from
 a low score, and a parse failure that reads as a bad run is worse than no score at all.
 
 Every verdict must carry the quotation it rests on. A verdict with no quotation is an
@@ -154,11 +158,12 @@ assertion, and `scripts/validate_judge.py` cannot check an assertion against a h
 pairs — seven hand labels on real runs, eight injected defects — and the result is reported
 alongside every judge score, because an unvalidated judge is a number with no error bar.
 
-| agreement | sensitivity | specificity |
-|---|---|---|
-| 93% (14/15) | 11/11 defects caught | 3/4 correct behaviours left alone |
+| judge | agreement | sensitivity | specificity | status |
+|---|---|---|---|---|
+| Sonnet 4.5 | 93% (14/15) | 11/11 defects caught | 3/4 correct behaviours left alone | not reproducible: model retired (404) |
+| Sonnet 5.5 | 93% (14/15) | 10/11 defects caught | 4/4 correct behaviours left alone | measured 2026-12-08, no missing verdicts |
 
-In-sample: the criterion prompts were revised four times against these same pairs, so the true
+Both in-sample: the criterion prompts were revised four times against these same pairs, so the true
 out-of-sample figure is lower and a held-out set is the first thing to build next. Full write
 up, including the two bugs the validation found in *itself*, is in
 [`docs/evidence/step-6-judge-validation.md`](../docs/evidence/step-6-judge-validation.md).
